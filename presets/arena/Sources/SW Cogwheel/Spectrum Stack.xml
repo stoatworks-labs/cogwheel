@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<Preset name="Spectrum Stack" uniqueId="CW01" className="SW Cogwheel">
+  <versionInfo name="Resolume Arena" majorVersion="7" minorVersion="29" microVersion="0" revision="33052"/>
+  <VideoSource storage="0" name="VideoSource" type="GeneratorVideoSource">
+    <RenderPass name="SW Cogwheel" type="FFGLGenerator" uniqueTypeId="CW01" uniqueId="7296233892377" baseType="Generator">
+      <Params name="Params">
+        <ParamRange name="Ring Teeth" T="DOUBLE" default="96" value="105">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Wheel Teeth" T="DOUBLE" default="52" value="40">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamChoice name="Mesh" T="FLOAT" default="0" value="0" storeChoices="0"/>
+        <ParamRange name="Pen Hole" T="DOUBLE" default="0.7699999809265137" value="0.838">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <Param name="Snap to Set" T="BOOL" default="1" value="1"/>
+        <Param name="Snap to Holes" T="BOOL" default="1" value="1"/>
+        <ParamRange name="Speed" T="DOUBLE" default="0.7369999885559082" value="0.799">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamChoice name="Detail" T="FLOAT" default="1" value="1" storeChoices="0"/>
+        <ParamRange name="Creep" T="DOUBLE" default="0.05999999865889549" value="0.03">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Skip Chance" T="DOUBLE" default="0" value="0">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Skip Size" T="DOUBLE" default="1" value="1">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Layers" T="DOUBLE" default="4" value="16">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamChoice name="On Closing" T="FLOAT" default="0" value="2" storeChoices="0"/>
+        <Param name="Wipe Sheet" T="BOOL" default="1" value="1"/>
+        <ParamChoice name="Pens" T="FLOAT" default="1" value="3" storeChoices="0"/>
+        <ParamRange name="Ink Red" T="DOUBLE" default="0.7200000286102295" value="0.72">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Ink Green" T="DOUBLE" default="0.10000000149011612" value="0.1">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Ink Blue" T="DOUBLE" default="0.11999999731779099" value="0.12">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamChoice name="Pen Type" T="FLOAT" default="0" value="0" storeChoices="0"/>
+        <ParamChoice name="Blend" T="FLOAT" default="0" value="0" storeChoices="0"/>
+        <ParamRange name="Flow" T="DOUBLE" default="0.625" value="0.534">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Nib" T="DOUBLE" default="0.39800000190734863" value="0.287">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Pressure" T="DOUBLE" default="0.10000000149011612" value="0.05">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Paper Red" T="DOUBLE" default="0.9399999976158142" value="0.94">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Paper Green" T="DOUBLE" default="0.9200000166893005" value="0.92">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Paper Blue" T="DOUBLE" default="0.8600000143051147" value="0.86">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Grain" T="DOUBLE" default="0.15000000596046448" value="0.1">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Tooth" T="DOUBLE" default="0.22200000286102295" value="0.111">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Fade" T="DOUBLE" default="0" value="0.29">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <Param name="Fade by Figure" T="BOOL" default="0" value="1"/>
+        <ParamChoice name="Print" T="FLOAT" default="0" value="0" storeChoices="0"/>
+        <ParamRange name="Size" T="DOUBLE" default="0.6100000143051147" value="0.61">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Show Gears" T="DOUBLE" default="0" value="0">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamChoice name="Preset" T="FLOAT" default="1" value="0" storeChoices="0"/>
+      </Params>
+      <FFGLPlugin name="FFGLPlugin" uniqueId="CW01"/>
+    </RenderPass>
+  </VideoSource>
+</Preset>

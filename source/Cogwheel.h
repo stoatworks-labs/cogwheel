@@ -203,6 +203,12 @@ private:
 	bool clearRequested = true;
 	double lastHostTime = -1.0;
 
+	/// The host's time at the last call that advanced the drawing, and how
+	/// many calls in a row since have been the host drawing that same instant
+	/// again. See ProcessOpenGL: a repeat is shown, never advanced.
+	double drawnHostTime = -1.0;
+	int repeatRun        = 0;
+
 	/// Whether the last frame's train could be threaded. Kept so the log gets
 	/// one line when that changes rather than one a frame -- see ProcessOpenGL.
 	bool trainUsable = true;

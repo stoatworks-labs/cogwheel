@@ -16,18 +16,23 @@ evaluates a curve.** Set the two tooth counts and the figure follows.
 > code that ships, and a control sweep fails if any parameter turns out to do nothing.
 >
 > **Both plugins have been loaded and run in Resolume Arena 7.27.1, on macOS and on Windows.**
-> They register with the right names and categories, expose all of v0.1.0's 48 controls (v0.6.3
+> They register with the right names and categories, expose all of v0.1.0's 48 controls (v0.6.4
 > has 54) with nothing truncated, render, and hold a factory preset through live rendering.
+> v0.6.4 has been loaded in **Arena 7.29 on macOS**, where every preset in Resolume's own menu is
+> listed and applies exactly the values it should; v0.6.4 on Windows: WINDOWS_PENDING.
 > **DaVinci Resolve Studio 21.0.2.4 lists the OpenFX build**, it renders correctly in an
 > independent OFX host, and from v0.6.2 both plugins render as tools on the Fusion page of
 > Resolve Studio 21.1. What's still unconfirmed is narrower: nobody has compared its output
 > inside Resolve with the GPU's, so its CPU renderer is proven to run but not yet proven to match
 > the GPU one pixel for pixel.
 >
-> This is **v0.6.3**, which puts Export XML's files in Documents wherever Windows has moved it,
-> OneDrive included, and starts Load XML's value in that folder. v0.6.2 fixed two things in the
-> OpenFX build: every render on Resolve's Fusion page failed (and the generator now animates
-> there), and choosing a factory preset crashed the host.
+> This is **v0.6.4**. In Resolume, drawings now run at the speed Speed says (they ran about half
+> as fast again, because Resolume draws each frame two or three times), so a Sync figure lands
+> on its bar line and Fade takes as long as it says. Soft edges on Clear Paper and below 100%
+> Opacity are no longer darkened twice, Cogwheel Ink's Paper from Clip follows the clip's alpha,
+> and both plugins put eleven presets in Resolume's own preset menu. v0.6.3 put Export XML's
+> files in Documents wherever Windows has moved it, OneDrive included, and started Load XML's
+> value in that folder.
 >
 > This codebase was created with AI assistance, directed and reviewed by a human author.
 
@@ -66,13 +71,42 @@ integers.
 | **Chalkboard** | Graphite, a heavy tooth and a wide soft nib, printed as a negative. |
 | **Show the Gears** | The machine on screen — ring, wheel, arm and pen — cranked slowly. |
 
+### In Resolume's own preset menu
+
+From v0.6.4 the same eight are also in **Resolume's own preset menu**, the dropdown at the top of
+the plugin's panel, along with three that are only there:
+
+| Preset | What it is |
+| --- | --- |
+| **Spectrum Stack** | Sixteen figures in spectrum pens, each fading away whole. |
+| **Neon Petals** | A petal figure from outside the ring, printed as a negative: pale neon on dark. |
+| **Gouache on Kraft** | An opaque paint-marker star on brown kraft paper. |
+
+There's nothing to install. The first time Arena or Avenue loads Cogwheel, it writes them into
+`Documents/Resolume Arena/Presets/Sources/SW Cogwheel/` for the source and
+`Documents/Resolume Arena/Presets/Video Effects/SW Cogwheel Ink/` for the effect (Avenue's own
+folder in Avenue), before Resolume reads that folder, so they're there on the first launch.
+
+Picking one of the eight from that menu does exactly what picking it from the Preset dropdown
+does: the Preset dropdown shows its name and the plugin sets the rest. The three extras set
+every control themselves and leave the Preset dropdown on **Custom**. None of the eleven
+touches **Sync**, **Seed**, **Unless Faded**, **Clear Paper**, **Ink from Clip**, **Paper from
+Clip**, **Centre**, the **Gear Tint**, **Load XML** or the output level (the source's
+**Opacity**; on Cogwheel Ink, **Mix** and Resolume's own Opacity): those stay where you put them.
+
+Those menu presets are ordinary Resolume presets. Cogwheel only ever replaces one it wrote and you
+haven't touched: edit one and your version stays, delete one and it stays gone. Delete the
+plugin's folder to get them all back. To stop Cogwheel writing anything there, set the
+environment variable `STOATWORKS_ARENA_PRESETS=off`.
+
 ### Keeping a look of your own
 
-The presets are fixed. Resolume gives a plugin no way to add an entry to that dropdown while it's
-running, or to remember one between sessions, so there's no "save preset" button, and there
-can't be one.
+The Preset dropdown's list is fixed. Resolume gives a plugin no way to add an entry to that
+dropdown while it's running, or to remember one between sessions, so the plugin has no "save
+preset" button, and can't have one. Resolume's own preset menu, above, saves presets of its own
+the way it does for any effect or source.
 
-What there is instead is a pair of controls next to the dropdown. **Export XML** writes every
+What the plugin has as well is a pair of controls next to the dropdown. **Export XML** writes every
 control's current value to a timestamped file in a `cogwheel` folder in your Documents:
 
     ~/Documents/cogwheel/cogwheel-20260901-152822.xml
@@ -281,7 +315,14 @@ alpha channel: composite it over anything in Resolume and the line shows in its 
 black pen darkens whatever's behind it just as ink would, and over white you get precisely the
 drawing on white paper. The paper colour, **Grain** and **Paper from Clip** don't apply while
 it's on, because there's no paper. On the effect the ink goes over the clip and the clip keeps
-its own alpha.
+its own alpha. (Before v0.6.4 the source's soft line edges came out too dark in Resolume, as did
+anything below 100% **Opacity**, because Resolume reads a source's alpha differently from an
+effect's. Both are right now.)
+
+**Paper from Clip**, on Cogwheel Ink, makes the clip the paper. From v0.6.4 the paper is only
+where the clip is: where a keyed or transparent clip is clear there's no paper and nothing to
+draw on, and a soft edge stays soft. Before, a clear area became an opaque black sheet (white,
+printed as a negative) with a dark halo round its edge.
 
 **Grain** is how much of the paper's tooth you can see. **Tooth** is a different question: how
 unevenly the sheet *takes* ink. Smooth board takes ink evenly and shows no grain; cartridge does
@@ -323,6 +364,11 @@ the red figure behind it has lifted away evenly rather than in a gradient.
 **Sync** overrides it: choose 1, 2, 4 or 8 bars and the figure gets that many bars to complete,
 whatever this particular train's turn count is. So a thirteen-turn figure and a one-turn figure
 both land on the bar line together. That's the only sensible reading of "one figure per phrase".
+
+> **Fixed in v0.6.4.** Resolume draws each frame two or three times (for its preview, its output
+> and its thumbnails), and before v0.6.4 every one of those draws turned the crank. So in
+> Resolume a drawing ran about half as fast again as **Speed** said, a Sync figure finished
+> before the bar line, and **Fade** cleared early. A repeated draw now just shows the frame again.
 
 **New Sheet** throws the drawing away and starts again. It sits at the very top of the parameter
 list, above every group, so it's always in reach. Clearing the paper is the one thing you want
@@ -390,9 +436,20 @@ back to *Multiply*.
 there's nothing to see. Use **Clear Paper** to key the sheet out, or **Print → Negative** for a
 pale line on a dark ground.
 
+**A Sync figure finishes before the bar line, or the drawing runs faster than Speed says.** That's
+v0.6.3 or earlier in Resolume, which drew a little more line every time Resolume drew the frame.
+Update to v0.6.4.
+
+**The presets aren't in Resolume's own preset menu.** They're written when Arena or Avenue starts
+with the plugin installed, so if you installed it while Resolume was running, restart Resolume.
+If you've deleted one, it
+stays deleted: delete the whole `SW Cogwheel` (or `SW Cogwheel Ink`) folder to get them back. If
+`STOATWORKS_ARENA_PRESETS` is set to `off`, nothing is written.
+
 **Nothing appears at all in Resolume.** Check `~/Library/Logs/cogwheel/` (macOS) or
 `%LOCALAPPDATA%\cogwheel\logs\` (Windows). A shader that won't compile and a sheet that wouldn't
-allocate both look like "it does nothing" from outside, and both say so there.
+allocate both look like "it does nothing" from outside, and both say so there. The log file
+appears with the first thing there is to log, so a plugin that's working may not have one yet.
 
 **A control does nothing.** Some are conditional: **Skip Size** needs **Skip Chance** above zero,
 **On Closing** and **Pens** need **Layers** above one, **Layers** and **Pens** do nothing under

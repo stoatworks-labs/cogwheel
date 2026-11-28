@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<Preset name="Classic Rosette" uniqueId="CW02" className="SW Cogwheel Ink">
+  <versionInfo name="Resolume Arena" majorVersion="7" minorVersion="29" microVersion="0" revision="33052"/>
+  <RenderPass name="SW Cogwheel Ink" type="DryWetEffect" uniqueTypeId="CW02" uniqueId="4758214386693" baseType="DryWetEffect">
+    <Params name="Params">
+    </Params>
+    <RenderPass name="SW Cogwheel Ink" type="FFGLEffect" uniqueTypeId="CW02" uniqueId="4022783572406" baseType="Effect" dwType="Effect">
+      <Params name="Params">
+        <ParamChoice name="Preset" T="FLOAT" default="1" value="1" storeChoices="0"/>
+      </Params>
+      <FFGLPlugin name="FFGLPlugin" uniqueId="CW02"/>
+    </RenderPass>
+  </RenderPass>
+</Preset>

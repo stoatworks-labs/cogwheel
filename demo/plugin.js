@@ -68,8 +68,12 @@
  * **The clock.** The kit's seconds, handed to the port as the host's time with
  * the unit already known (the plugin's seconds-or-milliseconds vote is not
  * ported), and clamped to [1/240, 1/24] s a frame exactly as Clock.cpp clamps
- * it. A redraw while paused is still a frame to the plugin, and the clamp
- * never takes a frame as shorter than 1/240 s.
+ * it, so a redraw while paused here adds 1/240 s of line. The plugin's
+ * ProcessOpenGL instead shows a draw at an unchanged host time without
+ * advancing anything, up to eight in a row, because Resolume draws each
+ * instant two or more times (preview, output, thumbnails); a paused clip
+ * there creeps on one call in nine. The page draws each instant once and has
+ * no repeats to guard against, so that guard is not ported.
  *
  * **Tempo.** A browser has no host tempo, so Sync's bar modes run at 120 BPM,
  * the FFGL SDK's own default when a host never sends one.
@@ -1307,6 +1311,13 @@ class SheetRenderer {
 
     sheet.set('Opacity', clamp(rp.opacity, 0.0, 1.0));
     sheet.set('Passthrough', clipTexture !== null ? clamp(rp.passthrough, 0.0, 1.0) : 0.0);
+    // The plugin's source build writes STRAIGHT alpha, because Resolume reads a
+    // source's output that way (Sheet::composite). This canvas is the other
+    // kind (premultipliedAlpha: true), so the page's own picture keeps the
+    // premultiplied result -- which is what Resolume shows once it has
+    // composited the straight one -- and only the frame comparison's offline
+    // target takes the plugin's own bytes.
+    sheet.set('StraightAlpha', target !== null && clipTexture === null ? 1.0 : 0.0);
 
     sheet.set('GearLevel', clamp(rp.gearLevel, 0.0, 1.0));
     sheet.set('GearColour', rp.gearColour[0], rp.gearColour[1], rp.gearColour[2]);
@@ -1632,7 +1643,7 @@ const mounted = mountDemo({
     'The CPU half is a PORT, not the plugin’s code. The plugin runs its machine on the CPU in double: Gears.cpp turns two tooth counts into a geometry, Crank.cpp turns the hand, slips and skips teeth and stacks the layers, Pens.cpp holds the pens and their absorptions, and Controls.cpp maps every control. Here all of that is JavaScript. A check in the repository runs the plugin’s own C++ and this port through one scenario (all eight presets for up to 900 frames, Keep Going held and let go, Unless Faded, Sync at two tempos, wheels on and off the set, a sixteen-layer spectrum with skipped teeth, a 149/150 train outside the ring at Fine and full speed, a train that cannot be threaded, and every control swept through its range for its mapping and its display string) and requires the two printouts to match. With the plugin’s own powf and logf results replayed into the port, all 1,204,856 lines are identical to the bit, every one of 1,168,470 pen steps included. On this page’s own Math two of those lines differ, each a float one or two units in the last place apart (a fade time and a size, both from powf). Four deliberately wrong ports, one of them wrong by a millionth of a tooth, are all caught.',
     'The frame logic and the GL calls are a port as well, and only a reader checks them line by line: the part of ProcessOpenGL that hands the sheet its arguments, and Sheet::Render’s passes, blends, per-run draws and uniforms. What checks them as a whole is a frame comparison in the repository: the plugin’s own harness (cgtest, the real plugin class on Apple’s OpenGL) and this page (headless Chrome on the same Mac, ANGLE on Metal) rendered at the same settings, 640 × 360, for 300 to 900 frames. In twelve cases (all eight presets, Fade by Figure, Clear Paper with Cover, and the effect with Ink from Clip and with Paper from Clip) every pixel came out within one level of 255 of the plugin’s, and 99.8% to 99.97% of them identical. A negative control with Speed moved from 0.737 to 0.740 fails it.',
     'The GPU half is not a port: the ink, fade, compose and sheet shaders are the plugin’s own GLSL, unedited, on the same 32-bit float sheet of optical density with the same blends. WebGL2 needs EXT_color_buffer_float to render into that sheet and EXT_float_blend to blend into it, and the page stops and says so without either rather than fall back to half-float, which stops darkening where a dense figure is darkest. Without OES_texture_float_linear the sheet is sampled NEAREST, which at its own size reads the same texels, and the line under the picture says so. demo/tools/check_shaders.py fails the repository’s verify script if a character of the shaders, or the way they are joined, drifts.',
-    'The clock is the page’s, in seconds, so the plugin’s vote on whether its host sends seconds or milliseconds is not ported. Its clamp is: a frame is never taken as shorter than 1/240 s or longer than 1/24 s, so a browser drawing fewer than 24 frames a second draws more slowly than the plugin would rather than in bigger jumps. A redraw while paused is still a frame to the plugin, and adds 1/240 s of line. Restart is the clock jumping backwards, which the plugin carries on through, so the drawing carries on; New Sheet starts it again. Step is one frame of a sixtieth of a second.',
+    'The clock is the page’s, in seconds, so the plugin’s vote on whether its host sends seconds or milliseconds is not ported. Its clamp is: a frame is never taken as shorter than 1/240 s or longer than 1/24 s, so a browser drawing fewer than 24 frames a second draws more slowly than the plugin would rather than in bigger jumps. A redraw while paused adds 1/240 s of line here; the plugin shows a draw at an unchanged host time without advancing, up to eight in a row, because Resolume draws each instant more than once, so a paused clip there creeps on one call in nine. Restart is the clock jumping backwards, which the plugin carries on through, so the drawing carries on; New Sheet starts it again. Step is one frame of a sixtieth of a second.',
     'Nothing audio: the plugin has no audio input. Sync’s bar modes need the host’s tempo and a browser has none, so here they run at 120 BPM, which is the FFGL SDK’s own default when a host never sends one.',
     'Ring Teeth, Wheel Teeth, Skip Size and Layers are FF_TYPE_INTEGER in the plugin, with real ranges: here each is a dropdown of every value. Seed is FF_TYPE_INTEGER 1 to 9,999 in the plugin; here 1 to 99. The colours are three sliders each, as Arena shows them. New Sheet is FF_TYPE_EVENT: here a toggle the page lets go of after one frame. Export XML and Load XML write and read a file in the plugin’s Documents folder, which a page cannot, so they are not on the panel (Copy link carries a look instead). The About block is not on the panel.',
     'The Preset dropdown is the plugin’s own, with its applyPreset (the covered controls, a restart, a clean sheet) and its drop to Custom when a covered control moves. Its guard against a host restating values (hostIsRestatingItself) is not ported: Resolume pushes values back at the plugin, and this panel sends only what you move.',

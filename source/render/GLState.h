@@ -21,6 +21,11 @@ namespace cogwheel
 */
 struct SavedGLState
 {
+	/// The texture units this plugin binds anything on: the sheet pass uses
+	/// three, every other pass unit 0. A host's binding on any of them is put
+	/// back, not cleared to 0 the way every ffglex::Scoped* binding leaves it.
+	static constexpr int kUnits = 3;
+
 	GLint viewport[ 4 ];
 	GLboolean blend;
 	GLint blendSrcRGB;
@@ -28,6 +33,20 @@ struct SavedGLState
 	GLint blendSrcAlpha;
 	GLint blendDstAlpha;
 	GLboolean programPointSize;
+
+	// Everything below went unrestored until 2026-11-28, and each is a thing the
+	// fleet has shipped a bug through: the SDK's Scoped* helpers unbind to 0 on
+	// the way out instead of reverting, and PaperBuffer::ClearTo sets the clear
+	// colour. A host that clears or draws with what it last set then gets ours.
+	// `cgtest --glstate` checks every one against a host state that is not 0.
+	GLfloat clearColour[ 4 ];
+	GLint activeTexture;
+	GLint textures[ kUnits ];
+	GLint program;
+	GLint vertexArray;
+	GLint arrayBuffer;
+	GLint drawFramebuffer;
+	GLint readFramebuffer;
 
 	void Capture()
 	{
@@ -38,6 +57,20 @@ struct SavedGLState
 		glGetIntegerv( GL_BLEND_SRC_ALPHA, &blendSrcAlpha );
 		glGetIntegerv( GL_BLEND_DST_ALPHA, &blendDstAlpha );
 		programPointSize = glIsEnabled( GL_PROGRAM_POINT_SIZE );
+
+		glGetFloatv( GL_COLOR_CLEAR_VALUE, clearColour );
+		glGetIntegerv( GL_ACTIVE_TEXTURE, &activeTexture );
+		for( int unit = 0; unit < kUnits; ++unit )
+		{
+			glActiveTexture( static_cast< GLenum >( GL_TEXTURE0 + unit ) );
+			glGetIntegerv( GL_TEXTURE_BINDING_2D, &textures[ unit ] );
+		}
+		glActiveTexture( static_cast< GLenum >( activeTexture ) );
+		glGetIntegerv( GL_CURRENT_PROGRAM, &program );
+		glGetIntegerv( GL_VERTEX_ARRAY_BINDING, &vertexArray );
+		glGetIntegerv( GL_ARRAY_BUFFER_BINDING, &arrayBuffer );
+		glGetIntegerv( GL_DRAW_FRAMEBUFFER_BINDING, &drawFramebuffer );
+		glGetIntegerv( GL_READ_FRAMEBUFFER_BINDING, &readFramebuffer );
 	}
 
 	void Restore() const
@@ -52,7 +85,19 @@ struct SavedGLState
 			glEnable( GL_PROGRAM_POINT_SIZE );
 		else
 			glDisable( GL_PROGRAM_POINT_SIZE );
-		glBindVertexArray( 0 );
+
+		glClearColor( clearColour[ 0 ], clearColour[ 1 ], clearColour[ 2 ], clearColour[ 3 ] );
+		for( int unit = 0; unit < kUnits; ++unit )
+		{
+			glActiveTexture( static_cast< GLenum >( GL_TEXTURE0 + unit ) );
+			glBindTexture( GL_TEXTURE_2D, static_cast< GLuint >( textures[ unit ] ) );
+		}
+		glActiveTexture( static_cast< GLenum >( activeTexture ) );
+		glUseProgram( static_cast< GLuint >( program ) );
+		glBindVertexArray( static_cast< GLuint >( vertexArray ) );
+		glBindBuffer( GL_ARRAY_BUFFER, static_cast< GLuint >( arrayBuffer ) );
+		glBindFramebuffer( GL_DRAW_FRAMEBUFFER, static_cast< GLuint >( drawFramebuffer ) );
+		glBindFramebuffer( GL_READ_FRAMEBUFFER, static_cast< GLuint >( readFramebuffer ) );
 	}
 };
 

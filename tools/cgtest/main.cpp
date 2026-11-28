@@ -25,9 +25,13 @@
         --config    a look survives Export XML, Load XML and the host
         --scale     the same preset is the same drawing at every raster
         --guard     a hostile machine leaves no NaN on the sheet
+        --alpha     straight alpha out of the source, premultiplied through the effect
+        --glstate   every call hands the host's GL state back as it found it
+        --construct a constructor takes microseconds, the first one included
         --all       every one of the above, with a summary
 
         --out PATH  render a frame     --size WxH   --frames N   --preset N
+        --repeat N  draw every frame N times, as Resolume does (preview, output, thumbnails)
         --contact P a sheet of every preset
         --list      every parameter    --names   --set ID=V (or "Name=V")
         --effect    drive the effect build over a test clip
@@ -104,6 +108,7 @@
 #include <zlib.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -409,6 +414,13 @@ bool startPlugin( CogwheelPlugin& plugin, const Target& target )
 	return plugin.InitGL( &viewport ) == FF_SUCCESS;
 }
 
+/// How many times every frame is drawn. `--repeat N`: Resolume draws each
+/// instant two or more times -- preview, output, thumbnails -- with SetTime
+/// repeating the same time, and a plugin that steps anything per CALL rather
+/// than per elapsed time runs fast under it. verify.sh renders once and three
+/// times and requires the same bytes.
+int gRepeats = 1;
+
 bool renderFrame( CogwheelPlugin& plugin, const Target& target, int frameIndex,
                   double fps = 60.0, GLuint clip = 0 )
 {
@@ -417,30 +429,38 @@ bool renderFrame( CogwheelPlugin& plugin, const Target& target, int frameIndex,
 	// driving it from the frame counter is what stops the drawing depending on
 	// how long the process has been alive.
 	const double seconds = static_cast< double >( frameIndex ) / fps;
-	plugin.SetClockScaleForTest( 1.0 );//seconds, said out loud rather than inferred
-	plugin.SetTime( seconds );
 
-	// 120 BPM in 4/4 from time zero, so bar N starts at exactly 2N seconds.
-	constexpr double kBarSeconds = 2.0;
-	plugin.SetBeatInfo( 120.0f, static_cast< float >( std::fmod( seconds, kBarSeconds ) / kBarSeconds ) );
+	bool ok = true;
+	for( int draw = 0; draw < std::max( 1, gRepeats ); ++draw )
+	{
+		// Every draw is a whole host call, SetTime and all: a host drawing an
+		// instant again restates the time it has already given.
+		plugin.SetClockScaleForTest( 1.0 );//seconds, said out loud rather than inferred
+		plugin.SetTime( seconds );
 
-	FFGLTextureStruct inputStruct {};
-	inputStruct.Width = inputStruct.HardwareWidth = static_cast< FFUInt32 >( target.width );
-	inputStruct.Height = inputStruct.HardwareHeight = static_cast< FFUInt32 >( target.height );
-	inputStruct.Handle                              = clip;
-	FFGLTextureStruct* inputs[ 1 ]                  = { &inputStruct };
+		// 120 BPM in 4/4 from time zero, so bar N starts at exactly 2N seconds.
+		constexpr double kBarSeconds = 2.0;
+		plugin.SetBeatInfo( 120.0f, static_cast< float >( std::fmod( seconds, kBarSeconds ) / kBarSeconds ) );
 
-	ProcessOpenGLStruct process {};
-	process.numInputTextures = clip != 0 ? 1 : 0;
-	process.inputTextures    = clip != 0 ? inputs : nullptr;
-	process.HostFBO          = target.fbo;
+		FFGLTextureStruct inputStruct {};
+		inputStruct.Width = inputStruct.HardwareWidth = static_cast< FFUInt32 >( target.width );
+		inputStruct.Height = inputStruct.HardwareHeight = static_cast< FFUInt32 >( target.height );
+		inputStruct.Handle                              = clip;
+		FFGLTextureStruct* inputs[ 1 ]                  = { &inputStruct };
 
-	glBindFramebuffer( GL_FRAMEBUFFER, target.fbo );
-	glViewport( 0, 0, target.width, target.height );
-	glClearColor( 0.0f, 0.0f, 0.0f, 0.0f );
-	glClear( GL_COLOR_BUFFER_BIT );
+		ProcessOpenGLStruct process {};
+		process.numInputTextures = clip != 0 ? 1 : 0;
+		process.inputTextures    = clip != 0 ? inputs : nullptr;
+		process.HostFBO          = target.fbo;
 
-	return plugin.ProcessOpenGL( &process ) == FF_SUCCESS;
+		glBindFramebuffer( GL_FRAMEBUFFER, target.fbo );
+		glViewport( 0, 0, target.width, target.height );
+		glClearColor( 0.0f, 0.0f, 0.0f, 0.0f );
+		glClear( GL_COLOR_BUFFER_BIT );
+
+		ok = ( plugin.ProcessOpenGL( &process ) == FF_SUCCESS ) && ok;
+	}
+	return ok;
 }
 
 /// Every parameter's host-facing name, read out of the plugin itself.
@@ -2457,6 +2477,492 @@ int runGuard( const Target& target )
 }
 
 //---------------------------------------------------------------------------
+// --alpha
+//---------------------------------------------------------------------------
+//
+// What a host does with the output's alpha, measured on the fleet in Resolume
+// Arena 7.29: a SOURCE's output is read as STRAIGHT alpha, an EFFECT's input
+// and output are PREMULTIPLIED. So each build is checked by compositing its
+// output the way the host will, against a render whose right answer needs no
+// alpha at all:
+//
+//   source, Clear Paper   composited over white it IS the drawing on white
+//                         paper, which is what Sheet.h promises Clear Paper is
+//   source, Opacity 1/2   composited over black it is half the opaque frame
+//   effect, Paper from    the paper is only where the clip is: the output's
+//   Clip                  alpha is the clip's, its colour never exceeds that
+//                         alpha, and where the clip is clear nothing at all
+//                         comes out -- printed positive or negative
+//
+// A coloured pen, because a neutral one hides the source's half: a grey line
+// on a clear sheet is black at partial alpha, which is the same picture
+// premultiplied or straight.
+int runAlpha( const Target& target )
+{
+	std::printf( "alpha -- straight out of the source, premultiplied through the effect\n\n" );
+
+	const size_t pixels = static_cast< size_t >( target.width ) * target.height;
+	int failures        = 0;
+
+	auto drawSource = [ & ]( bool clearPaper, float opacity, std::vector< float >& out ) -> bool {
+		CogwheelPlugin plugin( false );
+		if( !startPlugin( plugin, target ) )
+			return false;
+		setMeasurementLook( plugin );
+		plugin.SetFloatParameter( PT_INK_R, 0.90f );
+		plugin.SetFloatParameter( PT_INK_G, 0.25f );
+		plugin.SetFloatParameter( PT_INK_B, 0.10f );
+		plugin.SetFloatParameter( PT_PAPER_CLEAR, clearPaper ? 1.0f : 0.0f );
+		plugin.SetFloatParameter( PT_MIX, opacity );
+		for( int frame = 0; frame < 240; ++frame )
+			renderFrame( plugin, target, frame );
+		out = readFloats( target );
+		plugin.DeInitGL();
+		return true;
+	};
+
+	//--- the source, Clear Paper, over white ---------------------------------
+	{
+		std::vector< float > onPaper, clear;
+		if( !drawSource( false, 1.0f, onPaper ) || !drawSource( true, 1.0f, clear ) )
+			return 1;
+
+		double worst   = 0.0;
+		size_t partial = 0;
+		for( size_t i = 0; i < pixels; ++i )
+		{
+			const float* c = clear.data() + i * 4;
+			const float* r = onPaper.data() + i * 4;
+			const double a = c[ 3 ];
+			if( a > 0.02 && a < 0.98 )
+				++partial;
+			for( int ch = 0; ch < 3; ++ch )
+				worst = std::max( worst, std::fabs( c[ ch ] * a + ( 1.0 - a ) - r[ ch ] ) );
+		}
+		//The test means nothing on a sheet with no soft edges to read.
+		const bool measured = partial > 200;
+		const bool ok       = measured && worst < 1.0e-4;
+		std::printf( "  source, Clear Paper over white vs on white paper   worst %.6f over %zu soft pixels  %s\n",
+		             worst, partial, ok ? "ok" : ( measured ? "FAIL" : "FAIL -- nothing partial to measure" ) );
+		if( !ok )
+			++failures;
+	}
+
+	//--- the source, Opacity a half, over black ------------------------------
+	{
+		std::vector< float > full, half;
+		if( !drawSource( false, 1.0f, full ) || !drawSource( false, 0.5f, half ) )
+			return 1;
+
+		double worst = 0.0, worstAlpha = 0.0;
+		for( size_t i = 0; i < pixels; ++i )
+		{
+			const float* h = half.data() + i * 4;
+			const float* f = full.data() + i * 4;
+			worstAlpha     = std::max( worstAlpha, std::fabs( static_cast< double >( h[ 3 ] ) - 0.5 ) );
+			for( int ch = 0; ch < 3; ++ch )
+				worst = std::max( worst, std::fabs( h[ ch ] * h[ 3 ] - 0.5 * f[ ch ] ) );
+		}
+		const bool ok = worst < 1.0e-4 && worstAlpha < 1.0e-6;
+		std::printf( "  source, Opacity 0.5 over black vs half the frame   worst %.6f, alpha off by %.6f  %s\n",
+		             worst, worstAlpha, ok ? "ok" : "FAIL" );
+		if( !ok )
+			++failures;
+	}
+
+	//--- the effect, Paper from Clip, over a clip with alpha -----------------
+	//
+	//Opaque on the left, half-transparent in the middle, clear on the right,
+	//every colour premultiplied -- which is how a host hands an effect its
+	//input.
+	{
+		std::vector< float > clipPixels( pixels * 4 );
+		for( int y = 0; y < target.height; ++y )
+		{
+			for( int x = 0; x < target.width; ++x )
+			{
+				const float u = static_cast< float >( x ) / static_cast< float >( target.width );
+				const float v = static_cast< float >( y ) / static_cast< float >( target.height );
+				const float a = u < 1.0f / 3.0f ? 1.0f : ( u < 2.0f / 3.0f ? 0.5f : 0.0f );
+				float* q      = clipPixels.data() + ( static_cast< size_t >( y ) * target.width + x ) * 4;
+				q[ 0 ] = ( v < 0.5f ? 0.85f : 0.20f ) * a;
+				q[ 1 ] = ( v < 0.5f ? 0.80f : 0.70f ) * a;
+				q[ 2 ] = ( v < 0.5f ? 0.60f : 0.90f ) * a;
+				q[ 3 ] = a;
+			}
+		}
+		GLuint clip = 0;
+		glGenTextures( 1, &clip );
+		glBindTexture( GL_TEXTURE_2D, clip );
+		glTexImage2D( GL_TEXTURE_2D, 0, GL_RGBA32F, target.width, target.height, 0, GL_RGBA, GL_FLOAT,
+		              clipPixels.data() );
+		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST );
+		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST );
+		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE );
+		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE );
+		glBindTexture( GL_TEXTURE_2D, 0 );
+
+		for( int negative = 0; negative < 2; ++negative )
+		{
+			CogwheelPlugin plugin( true );
+			if( !startPlugin( plugin, target ) )
+				return 1;
+			setMeasurementLook( plugin );
+			plugin.SetFloatParameter( PT_PAPER_FROM_CLIP, 1.0f );
+			plugin.SetFloatParameter( PT_PRINT, static_cast< float >( negative ) );
+			for( int frame = 0; frame < 240; ++frame )
+				renderFrame( plugin, target, frame, 60.0, clip );
+			const std::vector< float > out = readFloats( target );
+			plugin.DeInitGL();
+
+			double alphaOff = 0.0, overAlpha = 0.0, inClear = 0.0;
+			for( size_t i = 0; i < pixels; ++i )
+			{
+				const float* o = out.data() + i * 4;
+				const float a  = clipPixels[ i * 4 + 3 ];
+				alphaOff       = std::max( alphaOff, std::fabs( static_cast< double >( o[ 3 ] - a ) ) );
+				for( int ch = 0; ch < 3; ++ch )
+					overAlpha = std::max( overAlpha, static_cast< double >( o[ ch ] - o[ 3 ] ) );
+				if( a == 0.0f )
+					for( int ch = 0; ch < 4; ++ch )
+						inClear = std::max( inClear, static_cast< double >( std::fabs( o[ ch ] ) ) );
+			}
+			const bool ok = alphaOff < 1.0e-5 && overAlpha < 1.0e-5 && inClear < 1.0e-6;
+			std::printf( "  effect, Paper from Clip, %s: alpha off the clip's by %.6f, colour over alpha by %.6f, "
+			             "light in the clear part %.6f  %s\n",
+			             negative ? "negative" : "positive", alphaOff, std::max( 0.0, overAlpha ), inClear,
+			             ok ? "ok" : "FAIL" );
+			if( !ok )
+				++failures;
+		}
+		glDeleteTextures( 1, &clip );
+	}
+
+	std::printf( "\n  %s\n", failures == 0 ? "PASS" : "FAIL" );
+	return failures == 0 ? 0 : 1;
+}
+
+//---------------------------------------------------------------------------
+// --glstate
+//---------------------------------------------------------------------------
+//
+// FFGL hands a plugin the host's own context, and Resolume renders the rest of
+// the composition with whatever it finds afterwards. So every call a host can
+// make is made here against a host state that is deliberately NOT the default
+// -- a program, a VAO, a buffer and a texture on every unit bound, unit 1
+// active, a clear colour, a blend -- and must hand all of it back as found.
+// The ffglex Scoped* helpers unbind to 0 rather than reverting, so a plugin
+// built on them fails this unless it saves and restores for itself.
+struct GLSnapshot
+{
+	GLfloat clear[ 4 ];
+	GLint viewport[ 4 ];
+	GLint active;
+	GLint textures[ 4 ];
+	GLint program;
+	GLint vao;
+	GLint arrayBuffer;
+	GLint drawFBO;
+	GLint readFBO;
+	GLboolean blend;
+	GLint blendSrcRGB, blendDstRGB, blendSrcAlpha, blendDstAlpha;
+	GLint blendEqRGB, blendEqAlpha;
+};
+
+GLSnapshot snapshotGL()
+{
+	GLSnapshot s {};
+	glGetFloatv( GL_COLOR_CLEAR_VALUE, s.clear );
+	glGetIntegerv( GL_VIEWPORT, s.viewport );
+	glGetIntegerv( GL_ACTIVE_TEXTURE, &s.active );
+	for( int unit = 0; unit < 4; ++unit )
+	{
+		glActiveTexture( static_cast< GLenum >( GL_TEXTURE0 + unit ) );
+		glGetIntegerv( GL_TEXTURE_BINDING_2D, &s.textures[ unit ] );
+	}
+	glActiveTexture( static_cast< GLenum >( s.active ) );
+	glGetIntegerv( GL_CURRENT_PROGRAM, &s.program );
+	glGetIntegerv( GL_VERTEX_ARRAY_BINDING, &s.vao );
+	glGetIntegerv( GL_ARRAY_BUFFER_BINDING, &s.arrayBuffer );
+	glGetIntegerv( GL_DRAW_FRAMEBUFFER_BINDING, &s.drawFBO );
+	glGetIntegerv( GL_READ_FRAMEBUFFER_BINDING, &s.readFBO );
+	s.blend = glIsEnabled( GL_BLEND );
+	glGetIntegerv( GL_BLEND_SRC_RGB, &s.blendSrcRGB );
+	glGetIntegerv( GL_BLEND_DST_RGB, &s.blendDstRGB );
+	glGetIntegerv( GL_BLEND_SRC_ALPHA, &s.blendSrcAlpha );
+	glGetIntegerv( GL_BLEND_DST_ALPHA, &s.blendDstAlpha );
+	glGetIntegerv( GL_BLEND_EQUATION_RGB, &s.blendEqRGB );
+	glGetIntegerv( GL_BLEND_EQUATION_ALPHA, &s.blendEqAlpha );
+	return s;
+}
+
+/// The names of whatever differs, or empty.
+std::string diffGL( const GLSnapshot& want, const GLSnapshot& got )
+{
+	std::string out;
+	auto note = [ &out ]( const char* what ) {
+		if( !out.empty() )
+			out += ", ";
+		out += what;
+	};
+	if( std::memcmp( want.clear, got.clear, sizeof( want.clear ) ) != 0 )
+		note( "clear colour" );
+	if( std::memcmp( want.viewport, got.viewport, sizeof( want.viewport ) ) != 0 )
+		note( "viewport" );
+	if( want.active != got.active )
+		note( "active texture unit" );
+	for( int unit = 0; unit < 4; ++unit )
+		if( want.textures[ unit ] != got.textures[ unit ] )
+		{
+			static const char* const kUnitNames[] = { "texture on unit 0", "texture on unit 1",
+			                                          "texture on unit 2", "texture on unit 3" };
+			note( kUnitNames[ unit ] );
+		}
+	if( want.program != got.program )
+		note( "program" );
+	if( want.vao != got.vao )
+		note( "VAO" );
+	if( want.arrayBuffer != got.arrayBuffer )
+		note( "array buffer" );
+	if( want.drawFBO != got.drawFBO || want.readFBO != got.readFBO )
+		note( "framebuffer" );
+	if( want.blend != got.blend || want.blendSrcRGB != got.blendSrcRGB || want.blendDstRGB != got.blendDstRGB
+	    || want.blendSrcAlpha != got.blendSrcAlpha || want.blendDstAlpha != got.blendDstAlpha
+	    || want.blendEqRGB != got.blendEqRGB || want.blendEqAlpha != got.blendEqAlpha )
+		note( "blend" );
+	return out;
+}
+
+GLuint makeTestClip( int width, int height );//below, with --out
+
+int runGLState( const Target& target )
+{
+	std::printf( "glstate -- every call hands the host's GL state back as it found it\n\n" );
+
+	//The host's own objects, so that every binding has a non-zero value to lose.
+	GLuint program = 0;
+	{
+		const char* vs = "#version 410 core\nvoid main() { gl_Position = vec4( 0.0 ); }\n";
+		const char* fs = "#version 410 core\nout vec4 c;\nvoid main() { c = vec4( 1.0 ); }\n";
+		const GLuint v = glCreateShader( GL_VERTEX_SHADER );
+		const GLuint f = glCreateShader( GL_FRAGMENT_SHADER );
+		glShaderSource( v, 1, &vs, nullptr );
+		glShaderSource( f, 1, &fs, nullptr );
+		glCompileShader( v );
+		glCompileShader( f );
+		program = glCreateProgram();
+		glAttachShader( program, v );
+		glAttachShader( program, f );
+		glLinkProgram( program );
+		glDeleteShader( v );
+		glDeleteShader( f );
+		GLint linked = 0;
+		glGetProgramiv( program, GL_LINK_STATUS, &linked );
+		if( !linked )
+		{
+			std::printf( "  the harness's own host program would not link\n\n  FAIL\n" );
+			return 1;
+		}
+	}
+	GLuint vao = 0, buffer = 0, textures[ 4 ] = {};
+	glGenVertexArrays( 1, &vao );
+	glGenBuffers( 1, &buffer );
+	glGenTextures( 4, textures );
+	for( GLuint t : textures )
+	{
+		const float texel[ 4 ] = { 0.5f, 0.5f, 0.5f, 1.0f };
+		glBindTexture( GL_TEXTURE_2D, t );
+		glTexImage2D( GL_TEXTURE_2D, 0, GL_RGBA32F, 1, 1, 0, GL_RGBA, GL_FLOAT, texel );
+	}
+
+	auto hostState = [ & ]() {
+		glBindFramebuffer( GL_FRAMEBUFFER, target.fbo );
+		glViewport( 0, 0, target.width, target.height );
+		glClearColor( 0.2f, 0.4f, 0.6f, 0.8f );
+		for( int unit = 0; unit < 4; ++unit )
+		{
+			glActiveTexture( static_cast< GLenum >( GL_TEXTURE0 + unit ) );
+			glBindTexture( GL_TEXTURE_2D, textures[ unit ] );
+		}
+		glActiveTexture( GL_TEXTURE1 );
+		glUseProgram( program );
+		glBindVertexArray( vao );
+		glBindBuffer( GL_ARRAY_BUFFER, buffer );
+		glEnable( GL_BLEND );
+		glBlendFuncSeparate( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA );
+		glBlendEquation( GL_FUNC_ADD );
+		return snapshotGL();
+	};
+
+	GLuint clip = makeTestClip( target.width, target.height );
+
+	auto frame = [ & ]( CogwheelPlugin& plugin, double seconds, GLuint input ) {
+		plugin.SetClockScaleForTest( 1.0 );
+		plugin.SetTime( seconds );
+		FFGLTextureStruct inputStruct {};
+		inputStruct.Width = inputStruct.HardwareWidth = static_cast< FFUInt32 >( target.width );
+		inputStruct.Height = inputStruct.HardwareHeight = static_cast< FFUInt32 >( target.height );
+		inputStruct.Handle                              = input;
+		FFGLTextureStruct* inputs[ 1 ]                  = { &inputStruct };
+		ProcessOpenGLStruct process {};
+		process.numInputTextures = input != 0 ? 1 : 0;
+		process.inputTextures    = input != 0 ? inputs : nullptr;
+		process.HostFBO          = target.fbo;
+		plugin.ProcessOpenGL( &process );
+	};
+
+	int failures = 0;
+	auto check   = [ & ]( const char* name, auto&& call ) {
+		const GLSnapshot want = hostState();
+		call();
+		const std::string lost = diffGL( want, snapshotGL() );
+		std::printf( "  %-44s %s%s\n", name, lost.empty() ? "ok" : "FAIL -- changed: ", lost.c_str() );
+		if( !lost.empty() )
+			++failures;
+	};
+
+	for( int effect = 0; effect < 2; ++effect )
+	{
+		const GLuint input = effect ? clip : 0;
+		std::printf( "  %s\n", effect ? "the effect, over a clip" : "the source" );
+
+		CogwheelPlugin plugin( effect != 0 );
+		FFGLViewportStruct viewport {};
+		viewport.width  = static_cast< FFUInt32 >( target.width );
+		viewport.height = static_cast< FFUInt32 >( target.height );
+
+		check( "InitGL", [ & ] { plugin.InitGL( &viewport ); } );
+		check( "the first frame (the sheet allocated)", [ & ] { frame( plugin, 0.0, input ); } );
+		check( "a frame", [ & ] { frame( plugin, 1.0 / 60.0, input ); } );
+		check( "the same instant drawn again", [ & ] { frame( plugin, 1.0 / 60.0, input ); } );
+
+		//Fade by Figure, cranked hard enough that figures close and are folded
+		//into the settled sheet -- the path with the most buffers in it.
+		plugin.SetFloatParameter( PT_PRESET, 0.0f );
+		plugin.SetFloatParameter( PT_FADE, 0.5f );
+		plugin.SetFloatParameter( PT_FADE_FIGURES, 1.0f );
+		plugin.SetFloatParameter( PT_RATE, 1.0f );
+		bool foldsOk = true;
+		{
+			const GLSnapshot want = hostState();
+			for( int f = 2; f < 120 && foldsOk; ++f )
+			{
+				hostState();
+				frame( plugin, f / 60.0, input );
+				foldsOk = diffGL( want, snapshotGL() ).empty();
+			}
+		}
+		check( "Fade by Figure, figures closing",
+		       [ & ] { frame( plugin, 120.0 / 60.0, input ); } );
+		if( !foldsOk )
+		{
+			std::printf( "  %-44s FAIL -- an earlier frame lost state\n", "Fade by Figure, frames 2 to 119" );
+			++failures;
+		}
+		plugin.SetFloatParameter( PT_FADE_FIGURES, 0.0f );
+		check( "Fade by Figure off (the settled sheet folded back)",
+		       [ & ] { frame( plugin, 121.0 / 60.0, input ); } );
+		plugin.SetFloatParameter( PT_RESET, 1.0f );
+		plugin.SetFloatParameter( PT_RESET, 0.0f );
+		check( "New Sheet (the sheet cleared)", [ & ] { frame( plugin, 122.0 / 60.0, input ); } );
+		check( "DeInitGL", [ & ] { plugin.DeInitGL(); } );
+	}
+
+	glUseProgram( 0 );
+	glBindVertexArray( 0 );
+	glBindBuffer( GL_ARRAY_BUFFER, 0 );
+	glDeleteProgram( program );
+	glDeleteVertexArrays( 1, &vao );
+	glDeleteBuffers( 1, &buffer );
+	glDeleteTextures( 4, textures );
+	glDeleteTextures( 1, &clip );
+	glActiveTexture( GL_TEXTURE0 );
+	glDisable( GL_BLEND );
+
+	std::printf( "\n  %s\n", failures == 0 ? "PASS" : "FAIL" );
+	return failures == 0 ? 0 : 1;
+}
+
+//---------------------------------------------------------------------------
+// --construct
+//---------------------------------------------------------------------------
+//
+// Resolume Arena 7.29 builds a new instance on one thread while it destroys
+// the old one and calls FF_DEINITIALISE on others, and the SDK's
+// instantiateGL reads the prototype straight after the plugin's constructor
+// returns -- with no lock. A slow constructor is overtaken, the prototype is
+// deleted under it, and Arena crashes (Spasis, 16 ms of audio-device listing,
+// 2026-11-28). So a constructor must take microseconds: no process spawned,
+// no device listed, no file scanned, no shader compiled.
+//
+// The FIRST construction in the process is the one that matters most and the
+// one a careless test never sees, because everything process-wide is paid for
+// there. So it is timed in a fresh process -- this binary, re-run with
+// `--construct-first` -- and three times, best kept: one preemption on a busy
+// CI runner costs a whole time slice, which is noise about the runner, not a
+// fact about the constructor.
+double timeConstruction( bool overInput )
+{
+	using Wall             = std::chrono::steady_clock;
+	const auto start       = Wall::now();
+	CogwheelPlugin* plugin = new CogwheelPlugin( overInput );
+	const auto end         = Wall::now();
+	delete plugin;
+	return std::chrono::duration< double, std::micro >( end - start ).count();
+}
+
+int runConstruct( const char* self )
+{
+	std::printf( "construct -- a constructor takes microseconds\n\n" );
+
+	double first = -1.0;
+	for( int run = 0; run < 3 && self != nullptr; ++run )
+	{
+		const std::string command = "'" + std::string( self ) + "' --construct-first";
+		FILE* child               = popen( command.c_str(), "r" );
+		if( child == nullptr )
+			break;
+		double us = -1.0;
+		if( std::fscanf( child, "%lf", &us ) != 1 )
+			us = -1.0;
+		if( pclose( child ) != 0 || us < 0.0 )
+			continue;
+		first = first < 0.0 ? us : std::min( first, us );
+	}
+	//No child to ask: this process, which is only honest if nothing in it has
+	//built a plugin yet. `--construct` on its own has not.
+	if( first < 0.0 )
+		first = timeConstruction( false );
+
+	auto time = []( bool overInput ) { return timeConstruction( overInput ); };
+	std::vector< double > rest;
+	for( int i = 0; i < 400; ++i )
+		rest.push_back( time( ( i & 1 ) != 0 ) );
+	std::sort( rest.begin(), rest.end() );
+	const double median = rest[ rest.size() / 2 ];
+	const double p95    = rest[ rest.size() * 95 / 100 ];
+
+	//Budgets with room for a busy CI runner, and far below where the race
+	//opens: Spasis was overtaken at 11 ms. The first construction is about
+	//20 us here (an M4 Max) and gets 300 for the page faults of a cold process
+	//-- and no more, because that is the number that holds the log's setup out
+	//of the constructor: spawning `mkdir -p` was 4,300 us, and even mkdir(2),
+	//the first localtime and the build line written in place were 500.
+	constexpr double kFirstBudget  = 300.0;
+	constexpr double kMedianBudget = 100.0;
+	const bool firstOk  = first <= kFirstBudget;
+	const bool medianOk = median <= kMedianBudget;
+
+	std::printf( "  first in a process     %9.1f us   (budget %.0f, best of 3)  %s\n", first, kFirstBudget, firstOk ? "ok" : "FAIL" );
+	std::printf( "  median of 400         %9.1f us   (budget %.0f)  %s\n", median, kMedianBudget, medianOk ? "ok" : "FAIL" );
+	std::printf( "  95th percentile       %9.1f us\n", p95 );
+
+	const bool ok = firstOk && medianOk;
+	std::printf( "\n  %s\n", ok ? "PASS" : "FAIL" );
+	return ok ? 0 : 1;
+}
+
+//---------------------------------------------------------------------------
 // --list, --names
 //---------------------------------------------------------------------------
 int runList( bool namesOnly )
@@ -2980,13 +3486,17 @@ void usage()
 		"  --config    a look survives Export XML, Load XML and the host\n"
 		"  --scale     the same preset is the same drawing at every raster\n"
 		"  --guard     a hostile machine leaves no NaN on the sheet\n"
+		"  --alpha     straight alpha out of the source, premultiplied through the effect\n"
+		"  --glstate   every call hands the host's GL state back as it found it\n"
+		"  --construct a constructor takes microseconds, the first one included\n"
 		"  --all       every one of the above\n\n"
-		"  --out PATH [--size WxH] [--frames N] [--preset N] [--effect]\n"
+		"  --out PATH [--size WxH] [--frames N] [--preset N] [--effect] [--repeat N]\n"
 		"  --contact PATH [--frames N]\n"
 		"  --sequence DIR --script FILE [--size WxH] [--seconds N] [--fps N] [--effect]\n"
 		"  --list      every parameter and what it currently means\n"
 		"  --names     parameter names over FFGL's 16-character limit\n"
-		"  --set ID=V  or --set \"Name=V\", repeatable\n" );
+		"  --set ID=V  or --set \"Name=V\", repeatable\n"
+		"  --repeat N  draw every frame N times with the same SetTime, as Resolume does\n" );
 }
 } // namespace
 
@@ -2996,6 +3506,13 @@ int main( int argc, char** argv )
 	{
 		usage();
 		return 2;
+	}
+
+	//--construct's child: one construction, first in a fresh process, timed.
+	if( argc == 2 && std::string( argv[ 1 ] ) == "--construct-first" )
+	{
+		std::printf( "%.3f\n", timeConstruction( false ) );
+		return 0;
 	}
 
 	std::string outPath;
@@ -3046,6 +3563,8 @@ int main( int argc, char** argv )
 			preset = std::atoi( next().c_str() );
 		else if( arg == "--effect" )
 			effect = true;
+		else if( arg == "--repeat" )
+			gRepeats = std::max( 1, std::atoi( next().c_str() ) );
 		else if( arg == "--list" )
 			list = true;
 		else if( arg == "--names" )
@@ -3067,12 +3586,14 @@ int main( int argc, char** argv )
 		}
 	}
 
-	// --closure, --defaults, --hosts and --unlessfaded need no GL at all, so they are answered
-	// before a context is created: on a machine with no GPU available they are
-	// still the tests that can run.
+	// --closure, --defaults, --hosts, --unlessfaded and --construct need no GL at all, so they
+	// are answered before a context is created: on a machine with no GPU available they are
+	// still the tests that can run. --construct has to be first in the process anyway.
 	if( checks.size() == 1 && ( checks[ 0 ] == "closure" || checks[ 0 ] == "defaults" || checks[ 0 ] == "hosts"
-	                            || checks[ 0 ] == "unlessfaded" ) )
+	                            || checks[ 0 ] == "unlessfaded" || checks[ 0 ] == "construct" ) )
 	{
+		if( checks[ 0 ] == "construct" )
+			return runConstruct( argv[ 0 ] );
 		if( checks[ 0 ] == "closure" )
 			return runClosure();
 		if( checks[ 0 ] == "defaults" )
@@ -3125,6 +3646,8 @@ int main( int argc, char** argv )
 			failed += fn( target );
 		};
 
+		//First: it measures the first construction in the process.
+		if( wanted( "construct" ) ) { ++ran; std::printf( "\n" ); failed += runConstruct( argv[ 0 ] ); }
 		if( wanted( "closure" ) ) { ++ran; std::printf( "\n" ); failed += runClosure(); }
 		run( "detail", runDetail );
 		run( "rate", runRate );
@@ -3141,6 +3664,8 @@ int main( int argc, char** argv )
 		if( wanted( "config" ) )   { ++ran; std::printf( "\n" ); failed += runConfig(); }
 		if( wanted( "scale" ) )    { ++ran; std::printf( "\n" ); failed += runScale(); }
 		run( "guard", runGuard );
+		run( "alpha", runAlpha );
+		run( "glstate", runGLState );
 
 		releaseTarget( target );
 

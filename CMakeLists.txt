@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(Cogwheel VERSION 0.6.3 LANGUAGES C CXX)
+project(Cogwheel VERSION 0.6.4 LANGUAGES C CXX)
 
 #-----------------------------------------------------------------------------
 # Architecture. Must sit immediately after project() and before any target
@@ -77,12 +77,21 @@ add_library(cogwheel_core OBJECT
     source/render/PaperBuffer.h     source/render/PaperBuffer.cpp
     source/render/Shaders.h         source/render/Shaders.cpp
     source/render/Sheet.h           source/render/Sheet.cpp
+    source/ArenaPresets.h
+    source/ArenaPresets.cpp
 )
 
 target_include_directories(cogwheel_core PUBLIC source)
 target_link_libraries(cogwheel_core PUBLIC ffgl::sdk)
 target_compile_definitions(cogwheel_core PUBLIC COGWHEEL_VERSION="${PROJECT_VERSION}")
 set_target_properties(cogwheel_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+# Arena-native presets (presets/arena/**.xml, built by arena_presets.py),
+# written into Resolume's preset folder on first load under a ledger keyed by
+# CW01, for both plugins. See source/ArenaPresets.h.
+# Anywhere but Resolume (the OpenFX build included) it writes nothing.
+include(cmake/ArenaPresets.cmake)
+arena_presets_embed(cogwheel_core "${CMAKE_CURRENT_SOURCE_DIR}/presets/arena" CW01)
 
 # The SDK headers pull <GL/glew.h> on Windows and Linux, and the SDK links GLEW
 # privately -- so consumers need the include path and the GLEW_STATIC define the

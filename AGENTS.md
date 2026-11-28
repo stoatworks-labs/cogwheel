@@ -45,6 +45,9 @@ somewhere.**
 
 ```
 per rendered frame:
+  0 a repeat?            host time moved < 0.5 ms since the last frame that
+                         advanced (at most 8 in a row, same sheet size):
+                         Sheet::Present() -- pass 3 only -- and stop
   1 Clock::Update()      host ms/s calibration, then delta seconds
   2 Resolve()            0..1 params -> engineering units, both hosts
   3 Crank::Advance()     -> a block of Steps and the Runs they fall into
@@ -77,6 +80,90 @@ per rendered frame:
 ## Traps
 
 Ordered by how much time they cost.
+
+### ☠️ Resolume draws each instant more than once, and the clock's floor made every one count
+
+Resolume draws an instant two or three times (its preview, its output, its
+thumbnails; more with monitors open), and hands every call the same `SetTime`.
+The crank, the ink and the fade are all per elapsed time, so in principle a
+repeat costs nothing. In practice `Clock` clamps a frame to [1/240, 1/24] s, and
+the floor turned a call that took no time into 1/240 s of drawing: drawn three
+times a frame at 60 fps the machine ran half as fast again as Speed said, a Sync
+figure finished before its bar line and Fade cleared early. Every offline test
+passed, because the harness drew each frame once.
+
+Since 0.6.4 `ProcessOpenGL` compares the host time with `drawnHostTime`, the
+time of the last call that advanced anything. Moved by less than
+`kRepeatSeconds` (0.0005 s, the fleet's figure) at the size the sheet was last
+drawn at, the call is a repeat: `Sheet::Present()` runs pass 3 (the composite
+into the host's framebuffer, shared with `Render` as `composite()`) and nothing
+else moves, not the crank, not the clock, not `drawnHostTime`. More than
+`kMaxRepeats` (8) in a row is a stopped clock, a paused clip, and that call
+counts again, so a paused drawing creeps on one call in nine as it always crept.
+The controls are read fresh on a repeat, so a paper colour changed between two
+draws of one instant shows on the second; a New Sheet pressed between waits for
+the next real frame.
+
+`cgtest --repeat N` draws every frame N times with the full host sequence,
+`SetTime` included, and `verify.sh` requires seven cases (the crank, a skip, a
+fade, a Sync rate, the Fade by Figure fold-in, the overlay, the effect) to be the
+same bytes once and three times a frame. ⚠️ A check that pins a frame count would
+hide a regression here, which is why `--repeat` is a separate mode.
+
+### ☠️ Straight alpha out of a source, premultiplied through an effect
+
+Measured in Arena 7.29 (on downpour): Resolume reads an FFGL **source's** output
+as **straight** alpha, and an **effect's** input and output as
+**premultiplied**. A source writing alpha 0.5 premultiplied comes out at a
+quarter. The sheet shader works premultiplied in both builds, which is what the
+effect hands back; the source build (the one with no clip) sets `StraightAlpha`
+and divides the alpha out as its very last step, leaving an opaque pixel exactly
+as it was. Before 0.6.4 the soft edge of every line on Clear Paper, and anything
+below 100% Opacity, was darkened twice.
+
+The effect has the other half: the clip it is handed is premultiplied, so with
+Paper from Clip the sheet is already the clip's colour times its alpha, and the
+paper is only as present as the clip is (`alpha = mix( 1, clipAlpha,
+PaperFromClip )`). Taking the clip as an opaque sheet turned a clear surround
+opaque black, a soft edge into a dark halo, and, printed as a negative, clear
+pixels white. `cgtest --alpha` composites each build's output the way the host
+will, against renders whose right answer needs no alpha: Clear Paper over white
+is the drawing on white paper, Opacity ½ over black is half the opaque frame, and
+Paper from Clip leaves nothing where the clip is clear.
+
+The OpenFX CPU mirror was not changed: its Paper from Clip still treats the clip
+as opaque.
+
+### ☠️ The host's GL state is the host's
+
+The SDK's `ffglex::Scoped*` helpers unbind to 0 on the way out rather than
+restoring, and `PaperBuffer::ClearTo` sets the clear colour. A host that clears
+or draws with what it last set then gets ours. `SavedGLState` (in
+`render/GLState.h`) now covers the clear colour, the active unit, the textures on
+units 0 to 2 (the sheet pass uses three), the program, the VAO, the array buffer
+and both framebuffers, as well as the viewport and blend it always had, and
+`Sheet::InitGL` is wrapped in it too: making the blank texel, the VAO and the
+programs binds all three. `cgtest --glstate` sets a host state that is not all
+zeros and checks InitGL and every frame hand it back.
+
+### ☠️ No shell and no file work in a constructor
+
+Arena 7.29 builds a new instance while another thread deinitialises the plugin,
+and the SDK reads its prototype straight after the constructor returns, unlocked;
+a slow constructor is overtaken and Arena crashes (Spasis found it). Cogwheel's
+first constructor took 3.4 to 7.8 ms, because `diag::init()` made the log folder
+with `system( "mkdir -p '…'" )`, a shell that a quote in `$HOME` would also have
+broken. Now `init()` only sets a flag; the folder (made with `mkdir(2)`, level by
+level), the file's name (the first `localtime` loads the time zone) and the
+`plugin loaded build=` line wait for the first line there is to write.
+`cgtest --construct` times the first construction in a fresh process
+(`--construct-first`, three tries, best kept) and fifty more.
+
+Still outside that: `Config.cpp` makes Export XML's folder with `system( "mkdir
+-p" )` (on the button, not in a constructor), and every constructor calls
+`config::PickerStart()` for Load XML's default, which on Windows is
+`SHGetKnownFolderPath`. `--construct` has never timed that on Windows. The Arena
+preset installer is the deliberate exception: see below.
 
 ### A drawing that has closed is finished, and no amount of tuning fixes it
 
@@ -209,7 +296,8 @@ buffer and has no sensible alternative).
 
 ### Presets, and the host that ignores your events
 
-Resolume does **not** consume `FF_EVENT_FLAG_VALUE`. It carries on pushing the
+Resolume does **not** reliably consume `FF_EVENT_FLAG_VALUE`: Arena 7.29 does,
+but only on a layer that is rendering. Otherwise it carries on pushing the
 values it still believes in, and those arrive as ordinary `SetFloatParameter`
 calls carrying a changed value — so the naive "an edit to a covered parameter
 drops to Custom" rule fires on the host's own echo, immediately, every time.
@@ -228,6 +316,53 @@ opening position, and the bug comes straight back.
 
 `cgtest --hosts` drives three host behaviours (honours the events / ignores them
 / honours-but-quantises) across every preset, with no GL.
+
+### Resolume's own preset menu: a factory row sets the Preset control and nothing else
+
+From 0.6.4 both plugins carry eleven presets for Resolume's own menu (the
+dropdown at the top of the panel), compiled in and written into
+`Documents/Resolume <Edition>/Presets/Sources/SW Cogwheel/` and
+`…/Video Effects/SW Cogwheel Ink/` by the first instance in Arena or Avenue,
+before Resolume reads that folder. The kit is stoatworks-backend's
+`resolume-presets`: `arena_presets.py harvest|build|check|shots`, with
+`source/ArenaPresets.{h,cpp}` and `cmake/ArenaPresets.cmake` vendored by its
+`sync.sh` (never edit the copies). `installBundled` is called in the constructor
+on purpose: the SDK builds a prototype instance when the plugin loads, before
+Arena lists its presets. It runs once per process, only in Arena or Avenue,
+never deletes, never overwrites a file it did not write, keeps an untouched file
+of ours current, and leaves an edited or deleted one alone, by a ledger in
+Application Support / `%APPDATA%`. Once the ledger is current it costs one small
+file read. `STOATWORKS_ARENA_PRESETS=off` stops it.
+
+The workflow: change `source/Presets.h` or `presets/arena-extra.json` →
+`tools/arena_presets_table.py` (rewrites `presets/arena.json`) →
+`arena_presets.py build .` (rewrites `presets/arena/**.xml`) → rebuild →
+restart Arena → `arena_presets.py check .`. `verify.sh` checks the two generated
+files are current; the kit half skips without the backend checkout.
+
+⚠️ **A factory row in Arena's menu writes only `Preset`**, and its `leave` lists
+the 33 columns the row covers. Writing every value as well was the first
+attempt, and it failed in Arena 7.29: on a rendering layer Arena pushes the
+controls in its own order and Preset last, so the first control that differed
+from the row the instance was on read as the operator taking over, the plugin
+dropped to Custom and raised the value event, and Arena, having consumed it,
+never sent Preset. Every row but the default came back Custom with the right
+picture. Setting only Preset is exactly what picking the row from Cogwheel's own
+dropdown does, so the two menus agree by construction.
+
+The three extras (Spectrum Stack, Neon Petals, Gouache on Kraft) are not rows:
+they set Preset to Custom and write every control. A preset never touches Sync,
+Seed, Unless Faded, Clear Paper, Ink from Clip, Paper from Clip, Centre X/Y, the
+Gear Tint, Load XML, or the output level (the source's Opacity; Cogwheel Ink's
+Mix and Arena's Opacity). Choices are written by option NAME, looked up in the
+harvested `presets/arena-schema.json`, never by position.
+
+Arena keeps a control by its NAME, and FFGL cuts names at 16 characters. Rename a
+control and every saved composition and preset loses its value.
+
+Checked in Arena 7.29 on macOS through its REST API (`arena_presets.py check`):
+all eleven listed for each plugin, each applying exactly what `arena.json` asks
+for; the contact sheet looked right. On Windows: WINDOWS_PENDING.
 
 ### The OpenFX build replays from the beginning, and cannot do otherwise
 
@@ -389,7 +524,13 @@ must know:
   was within one level of 255, 99.8% to 99.97% identical; a negative control with Speed
   0.737 against 0.740 fails it (834 pixels over one level, max 239). It needs Chrome and a
   built cgtest, so verify.sh does not run it: run it by hand after touching Sheet.cpp,
-  Cogwheel.cpp's frame logic or the GL half of plugin.js.
+  Cogwheel.cpp's frame logic or the GL half of plugin.js. **Since 0.6.4 "every pixel
+  within one level" is not exactly true:** with the source's straight alpha, "Clear Paper,
+  Cover" is 99.954% identical and 4 pixels are more than one level off (worst 16), all
+  where alpha is tiny. The page's canvas is premultiplied, so `plugin.js` sets the
+  shader's `StraightAlpha` only on frames.mjs's offline target and shows the
+  premultiplied result, which is what Resolume shows once it has composited the
+  straight one.
 - **What the page does differently, on purpose, and says so:** the integer controls are
   dropdowns (Seed 1 to 99 of 9,999); the colour triples are three sliders, as Arena shows
   them; New Sheet is a toggle the page lets go of after a frame; Export XML, Load XML and
@@ -397,7 +538,9 @@ must know:
   echoes values here); Sync runs at 120 BPM (the SDK's default; a browser has no tempo).
   The clock's unit vote is not ported but its [1/240, 1/24] s clamp is, so a redraw while
   paused adds 1/240 s of line and the kit's Restart (a clock jump backwards) does not
-  restart the drawing -- New Sheet does. Switching plugin is a new instance and a clean
+  restart the drawing -- New Sheet does. The 0.6.4 repeat guard is not ported either: the
+  page draws each instant once, so it has no repeats to guard against (in the plugin a
+  paused clip creeps on one call in nine). Switching plugin is a new instance and a clean
   sheet, keeping the controls' values.
 - **Verify by looking**: serve `demo/` and load it headlessly (stoatworks-backend's
   `release/cdpshot.py`, or frames.mjs's own pipe driver); `window.cogwheelDemo` exposes the page's pieces read-only, and the line under the

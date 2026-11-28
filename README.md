@@ -6,8 +6,10 @@
 > (they're listed under Building and testing), and a control sweep that fails if any parameter
 > does nothing found one on its first run. Both plugins have been **loaded into Resolume Arena
 > 7.27.1 on macOS and on Windows**: they register with the right names, ids and categories,
-> expose all of v0.1.0's 48 controls (v0.6.3 has 54) with nothing truncated, render, and hold a
-> factory preset through live rendering. **DaVinci Resolve Studio 21.0.2.4** lists the OpenFX
+> expose all of v0.1.0's 48 controls (v0.6.4 has 54) with nothing truncated, render, and hold a
+> factory preset through live rendering. v0.6.4 has been loaded in **Arena 7.29 on macOS**,
+> where every preset in Resolume's own menu is listed and applies exactly the values it should;
+> v0.6.4 on Windows: WINDOWS_PENDING. **DaVinci Resolve Studio 21.0.2.4** lists the OpenFX
 > build, which renders correctly through an independent OFX host, and from v0.6.2 both plugins
 > render as tools on the Fusion page of **Resolve Studio 21.1**, where earlier builds failed
 > every frame. Nobody has compared that output with the GPU's yet, and nothing here has been
@@ -176,6 +178,65 @@ a two-second `Fade` turns the accumulating sheet into a moving line. Paper
 doesn't fade. Fade is the only control in the plugin that isn't something the
 machine can do, and it's there because a VJ needs the sheet to clear.
 
+### In Resolume's own preset menu
+
+From v0.6.4 both plugins also put eleven presets in **Resolume's own preset
+menu** (the dropdown at the top of the panel): the eight above, and three that
+are Arena-only:
+
+- **Spectrum Stack**: sixteen figures in spectrum pens, each fading away whole.
+- **Neon Petals**: a petal figure from outside the ring, printed as a negative,
+  so it's pale neon on a dark ground.
+- **Gouache on Kraft**: an opaque paint-marker star on brown kraft paper.
+
+There's nothing to install. The first time Arena or Avenue loads the plugin, it
+writes them into `Documents/Resolume Arena/Presets/Sources/SW Cogwheel/` and
+`Documents/Resolume Arena/Presets/Video Effects/SW Cogwheel Ink/` (Avenue's own
+folder in Avenue) before Resolume reads that folder. Loaded anywhere else,
+OpenFX hosts included, it writes nothing.
+
+The eight factory ones set **only the Preset control**, exactly as picking the
+row from Cogwheel's own Preset dropdown does, so the dropdown names the preset
+and the plugin sets the rest. Writing every value as well didn't work: on a
+layer that's rendering, Arena sends the controls first and Preset last, so the
+first control that differed dropped Cogwheel to Custom and Arena never sent the
+Preset at all. The three extras set Preset to Custom and write every control
+themselves. None of the eleven touches Sync, Seed, Unless Faded, Clear Paper,
+Ink from Clip, Paper from Clip, Centre, the gear tint, Load XML, or the output
+level (the source's Opacity; Cogwheel Ink's Mix and Arena's own Opacity).
+
+Cogwheel only replaces a preset it wrote and you haven't changed: edit one and
+yours stays, delete one and it stays gone. Delete a plugin's folder to get all
+of its presets back, or set the environment variable `STOATWORKS_ARENA_PRESETS=off` to stop it
+writing anything.
+
+## Fixed in v0.6.4
+
+- **Drawings ran about half as fast again as Speed said in Resolume.** Resolume
+  draws each instant two or three times (its preview, its output, its
+  thumbnails) at the same host time, and every one of those draws cranked
+  another 1/240 s of line. So a Sync figure finished before its bar line and
+  Fade cleared early. A draw at an unchanged time now shows the sheet as it
+  stands and advances nothing; more than eight in a row is a stopped clock, and
+  a paused drawing creeps on as it always did.
+- **Soft edges were darkened twice.** Resolume reads a source's output as
+  straight alpha, and Cogwheel wrote premultiplied, so the soft edge of a line
+  on Clear Paper, and anything below 100% Opacity, came out too dark. The source
+  now writes straight alpha; the effect stays premultiplied, which is what
+  Resolume expects of an effect.
+- **Cogwheel Ink's Paper from Clip ignored the clip's alpha.** A keyed or
+  transparent clip became an opaque sheet: black (white, printed as a negative)
+  where the clip was clear, and dark halos round soft edges. The paper now
+  follows the clip's alpha.
+- **The host's OpenGL state is handed back as it was found**, the clear colour,
+  the active texture unit, the textures on units 0 to 2, the program, the
+  vertex array, the array buffer and both framebuffers included, and `InitGL`
+  as well as each frame.
+- **The first instance was slow to construct** (3.4 to 7.8 ms), because opening
+  the log spawned a shell to make its folder. Now the constructor only turns
+  logging on; the folder is made with `mkdir(2)` when the first line is written,
+  which also fixes a home folder whose name has a quote in it.
+
 ## Browser demo
 
 **<https://cogwheel-demo.stoatworks-labs.com/>** has both plugins on one page, every
@@ -187,12 +248,18 @@ pens, and every control's mapping and display) and `demo/tools/crosscheck/` hold
 the plugin's own C++: 1.2 million lines of pen steps, mappings and displays, identical to
 the bit once the plugin's own `powf` and `logf` results are replayed into the port.
 verify.sh runs that too. Frames from the page and from `cgtest` at the same settings
-came out within one level of 255 on every pixel, in twelve cases on this Mac.
+came out within one level of 255 on every pixel, in twelve cases on this Mac
+(2026-10-28). Since v0.6.4's straight-alpha source that's no longer exactly true of
+one of them: Clear Paper with Cover is 99.954% identical, with 4 pixels more than a
+level out (the worst by 16), all where the alpha is tiny.
 
 It needs WebGL2 with `EXT_color_buffer_float` and `EXT_float_blend`. The integer
 controls are dropdowns, Seed stops at 99, and Export XML and Load XML aren't there,
-because a web page can't write to your Documents folder. It's a demo, not the plugin,
-and the page says what it doesn't reproduce.
+because a web page can't write to your Documents folder. The page draws each instant
+once, so v0.6.4's guard against Resolume's repeat draws isn't ported, and it shows
+the source premultiplied, which is what Resolume shows once it has composited the
+plugin's straight-alpha output. It's a demo, not the plugin, and the page says what it
+doesn't reproduce.
 
 ## First contact
 
@@ -215,6 +282,14 @@ nothing at all about speed, because that box has no GPU.
 `Cogwheel Ink` was also driven over a stock Gradient source on macOS with
 `Ink from Clip` on: the pen picked up the clip's colours and drew the figure out
 of them.
+
+**v0.6.4, 2026-11-28, Resolume Arena 7.29 on macOS**, a local build driven
+through Arena's REST API: both plugins load, and all eleven presets in
+Resolume's own menu are listed for each and apply exactly the values
+`presets/arena.json` asks for (`arena_presets.py check`, from
+stoatworks-backend/resolume-presets). A contact sheet of every preset looked
+right. The repeat-draw, alpha and GL-state fixes are proved in `cgtest` (below),
+not by measuring Arena. v0.6.4 on Windows: WINDOWS_PENDING.
 
 **OpenFX**, same day: `ofxprobe`, an independent OFX host, loads both plugins,
 reports 54 parameters (OpenFX counts the page and each group as one, and a
@@ -266,7 +341,10 @@ tools/verify.sh
 
 That builds universal, checks both bundles export `plugMain` and the OFX bundle
 exports `OfxGetPlugin`, ad-hoc signs a copy of the OFX bundle (the failure that
-never mentions the plist), and then runs the harness:
+never mentions the plist), and then runs the harness: 46 checks in all on this
+Mac, the browser demo's and the Arena presets' included. The second half of the
+Arena presets step needs the stoatworks-backend checkout, and skips (and says
+so) without it.
 
 | | |
 | --- | --- |
@@ -286,12 +364,18 @@ never mentions the plist), and then runs the harness:
 | `cgtest --config` | a look goes out through Export XML, comes back through Load XML, and is held against the host |
 | `cgtest --scale` | the same preset is the same drawing at 320×180 and 1280×720 |
 | `cgtest --guard` | a hostile machine leaves no NaN on the sheet |
+| `cgtest --alpha` | the source writes straight alpha (Clear Paper over white is the drawing on white paper; Opacity ½ over black is half the opaque frame), and the effect's Paper from Clip is only where the clip is |
+| `cgtest --glstate` | `InitGL` and every frame hand the host's GL state back as they found it, against a host state that isn't all zeros |
+| `cgtest --construct` | a constructor takes microseconds, the first one in a fresh process included |
+| `--repeat 3` | seven cases (four presets, Sync to a bar, Fade by Figure closing, and the effect) drawn three times a frame are the same bytes as drawn once |
 | `tools/sweep.py` | every parameter changes the drawing |
+| Arena presets | `presets/arena.json` matches `source/Presets.h` (`tools/arena_presets_table.py --check`), and the compiled-in XML matches `presets/arena.json` (the preset kit's `build . --check`) |
 
 Render a frame offline:
 
 ```
 ./build/cgtest --out /tmp/frame.png --size 1920x1080 --frames 600 --preset 1
+./build/cgtest --out /tmp/frame.png --frames 300 --preset 5 --repeat 3   # drawn as Resolume draws it
 ./build/cgtest --contact /tmp/presets.png --frames 900
 ./build/cgtest --list
 ```
@@ -302,7 +386,10 @@ Render a frame offline:
 There's no crash handler, because a plugin loaded into Resolume has no business
 installing a process-wide signal handler. It covers the failures that all look
 the same from outside ("it does nothing"): a shader that won't compile, a
-sheet that wouldn't allocate, and a preset dropping back to Custom.
+sheet that wouldn't allocate, and a preset dropping back to Custom. From v0.6.4
+the folder, the file and its `plugin loaded build=` line appear with the first
+thing there is to log, not when the plugin is constructed. Writing the presets
+into Resolume's menu logs a line saying what was written and what was left alone.
 
 ## Trademark
 

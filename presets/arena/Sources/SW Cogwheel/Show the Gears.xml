@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<Preset name="Show the Gears" uniqueId="CW01" className="SW Cogwheel">
+  <versionInfo name="Resolume Arena" majorVersion="7" minorVersion="29" microVersion="0" revision="33052"/>
+  <VideoSource storage="0" name="VideoSource" type="GeneratorVideoSource">
+    <RenderPass name="SW Cogwheel" type="FFGLGenerator" uniqueTypeId="CW01" uniqueId="8386654866431" baseType="Generator">
+      <Params name="Params">
+        <ParamChoice name="Preset" T="FLOAT" default="1" value="8" storeChoices="0"/>
+      </Params>
+      <FFGLPlugin name="FFGLPlugin" uniqueId="CW01"/>
+    </RenderPass>
+  </VideoSource>
+</Preset>

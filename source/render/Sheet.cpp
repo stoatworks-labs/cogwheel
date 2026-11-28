@@ -23,6 +23,11 @@ namespace cogwheel
 
 bool Sheet::InitGL()
 {
+	// The host's context is ours only for the length of the call: generating
+	// and filling the blank texel binds a texture, the VAO setup binds a VAO
+	// and a buffer, and the shaders bind a program to compile.
+	ScopedGLState state;
+
 	struct
 	{
 		FFGLShader& shader;
@@ -444,83 +449,123 @@ bool Sheet::Render( const std::vector< Step >& steps, const std::vector< Run >& 
 	//-----------------------------------------------------------------------
 	// 3. The sheet, into the host's framebuffer.
 	//-----------------------------------------------------------------------
-	{
-		glBindFramebuffer( GL_FRAMEBUFFER, hostFBO );
-		glViewport( viewport[ 0 ], viewport[ 1 ], viewport[ 2 ], viewport[ 3 ] );
-
-		setOverBlend();
-
-		ScopedShaderBinding shader( sheetShader.GetGLID() );
-
-		glActiveTexture( GL_TEXTURE0 );
-		glBindTexture( GL_TEXTURE_2D, paper.GetTextureInfo().Handle );
-		glActiveTexture( GL_TEXTURE1 );
-		glBindTexture( GL_TEXTURE_2D, clipOrBlank );
-		// Bound whether it is in use or not: a core-profile driver validates
-		// every declared sampler, so the blank texel goes here for the same
-		// reason it goes on the clip unit. UseSettled is what decides whether
-		// the tap counts.
-		glActiveTexture( GL_TEXTURE2 );
-		glBindTexture( GL_TEXTURE_2D, settledInUse ? settled.GetTextureInfo().Handle : blankTexture );
-
-		sheetShader.Set( "PaperTexture", 0 );
-		sheetShader.Set( "ClipTexture", 1 );
-		sheetShader.Set( "SettledTexture", 2 );
-		sheetShader.Set( "UseSettled", settledInUse ? 1.0f : 0.0f );
-		sheetShader.Set( "MaxUV", maxU, maxV );
-		sheetShader.Set( "SheetAspect", sheetAspect );
-
-		sheetShader.Set( "PaperColour", params.paperColour[ 0 ], params.paperColour[ 1 ], params.paperColour[ 2 ] );
-		sheetShader.Set( "PaperFromClip", ( params.paperFromClip && clipTexture != 0 ) ? 1.0f : 0.0f );
-		sheetShader.Set( "PaperGrain", std::max( params.paperGrain, 0.0f ) );
-		sheetShader.Set( "ToothScale", std::max( params.toothScale, 1.0f ) );
-		sheetShader.Set( "Negative", params.negative ? 1.0f : 0.0f );
-		sheetShader.Set( "ClearPaper", params.clearPaper ? 1.0f : 0.0f );
-		sheetShader.Set( "HasClip", clipTexture != 0 ? 1.0f : 0.0f );
-
-		sheetShader.Set( "Opacity", std::clamp( params.opacity, 0.0f, 1.0f ) );
-		sheetShader.Set( "Passthrough", clipTexture != 0 ? std::clamp( params.passthrough, 0.0f, 1.0f ) : 0.0f );
-
-		//---------------------------------------------------------------
-		// The gear overlay.
-		//
-		// Everything it needs is derived from the SAME Geometry and the SAME
-		// theta the ink pass just drew with, rather than recomputed from the
-		// parameters. A second copy of the gear maths is a second thing to
-		// keep in step, and the symptom -- an overlay a fraction of a turn
-		// away from the line it is supposed to be making -- is very hard to
-		// see and impossible to unsee.
-		//---------------------------------------------------------------
-		sheetShader.Set( "GearLevel", std::clamp( params.gearLevel, 0.0f, 1.0f ) );
-		sheetShader.Set( "GearColour", params.gearColour[ 0 ], params.gearColour[ 1 ], params.gearColour[ 2 ] );
-		sheetShader.Set( "Scale", std::max( params.scale, 1.0e-4f ) );
-		sheetShader.Set( "Centre", params.centre[ 0 ], params.centre[ 1 ] );
-		sheetShader.Set( "RingRadius", 1.0f );
-		sheetShader.Set( "WheelRadius", static_cast< float >( geometry.wheelRadius ) );
-		sheetShader.Set( "RingTeeth", static_cast< float >( geometry.ringTeeth ) );
-		sheetShader.Set( "WheelTeeth", static_cast< float >( geometry.wheelTeeth ) );
-
-		const float wheelCx = static_cast< float >( geometry.orbit * std::cos( theta ) );
-		const float wheelCy = static_cast< float >( geometry.orbit * std::sin( theta ) );
-		sheetShader.Set( "WheelCentre", wheelCx, wheelCy );
-		sheetShader.Set( "WheelAngle", static_cast< float >( WheelAngle( geometry, theta, slipTeeth ) ) );
-
-		const PenPoint pen = PenAt( geometry, theta, slipTeeth );
-		sheetShader.Set( "PenPoint", static_cast< float >( pen.x ), static_cast< float >( pen.y ) );
-
-		quad.Draw();
-
-		// Every ffglex::Scoped* binding clears to 0 on the way out rather than
-		// restoring, so the units are unbound by hand and in a defined order.
-		glActiveTexture( GL_TEXTURE2 );
-		glBindTexture( GL_TEXTURE_2D, 0 );
-		glActiveTexture( GL_TEXTURE1 );
-		glBindTexture( GL_TEXTURE_2D, 0 );
-		glActiveTexture( GL_TEXTURE0 );
-		glBindTexture( GL_TEXTURE_2D, 0 );
-	}
+	composite( geometry, theta, slipTeeth, params, hostFBO, viewport, clipTexture, maxU, maxV );
 
 	return true;
+}
+
+bool Sheet::Present( const Geometry& geometry, double theta, double slipTeeth,
+                     const RenderParams& params,
+                     GLuint hostFBO, const GLint viewport[ 4 ],
+                     GLuint clipTexture, float maxU, float maxV )
+{
+	ScopedGLState state;
+
+	if( !sheetShader.IsReady() || !paper.IsValid() )
+		return false;
+
+	// A different size is a resize, and a resize clears the sheet -- which is
+	// Render's job, not a redraw's. The caller only asks at the size it last
+	// rendered at; this is the guard that keeps a stale buffer off the output
+	// if that ever stops being true.
+	if( std::max( 1, viewport[ 2 ] ) != sheetWidth || std::max( 1, viewport[ 3 ] ) != sheetHeight )
+		return false;
+
+	composite( geometry, theta, slipTeeth, params, hostFBO, viewport, clipTexture, maxU, maxV );
+	return true;
+}
+
+void Sheet::composite( const Geometry& geometry, double theta, double slipTeeth,
+                       const RenderParams& params,
+                       GLuint hostFBO, const GLint viewport[ 4 ],
+                       GLuint clipTexture, float maxU, float maxV )
+{
+	const int outputWidth   = std::max( 1, viewport[ 2 ] );
+	const int outputHeight  = std::max( 1, viewport[ 3 ] );
+	const float sheetAspect = static_cast< float >( outputWidth ) / static_cast< float >( outputHeight );
+	const GLuint clipOrBlank = clipTexture != 0 ? clipTexture : blankTexture;
+
+	glBindFramebuffer( GL_FRAMEBUFFER, hostFBO );
+	glViewport( viewport[ 0 ], viewport[ 1 ], viewport[ 2 ], viewport[ 3 ] );
+
+	setOverBlend();
+
+	ScopedShaderBinding shader( sheetShader.GetGLID() );
+
+	glActiveTexture( GL_TEXTURE0 );
+	glBindTexture( GL_TEXTURE_2D, paper.GetTextureInfo().Handle );
+	glActiveTexture( GL_TEXTURE1 );
+	glBindTexture( GL_TEXTURE_2D, clipOrBlank );
+	// Bound whether it is in use or not: a core-profile driver validates
+	// every declared sampler, so the blank texel goes here for the same
+	// reason it goes on the clip unit. UseSettled is what decides whether
+	// the tap counts.
+	glActiveTexture( GL_TEXTURE2 );
+	glBindTexture( GL_TEXTURE_2D, settledInUse ? settled.GetTextureInfo().Handle : blankTexture );
+
+	sheetShader.Set( "PaperTexture", 0 );
+	sheetShader.Set( "ClipTexture", 1 );
+	sheetShader.Set( "SettledTexture", 2 );
+	sheetShader.Set( "UseSettled", settledInUse ? 1.0f : 0.0f );
+	sheetShader.Set( "MaxUV", maxU, maxV );
+	sheetShader.Set( "SheetAspect", sheetAspect );
+
+	sheetShader.Set( "PaperColour", params.paperColour[ 0 ], params.paperColour[ 1 ], params.paperColour[ 2 ] );
+	sheetShader.Set( "PaperFromClip", ( params.paperFromClip && clipTexture != 0 ) ? 1.0f : 0.0f );
+	sheetShader.Set( "PaperGrain", std::max( params.paperGrain, 0.0f ) );
+	sheetShader.Set( "ToothScale", std::max( params.toothScale, 1.0f ) );
+	sheetShader.Set( "Negative", params.negative ? 1.0f : 0.0f );
+	sheetShader.Set( "ClearPaper", params.clearPaper ? 1.0f : 0.0f );
+	sheetShader.Set( "HasClip", clipTexture != 0 ? 1.0f : 0.0f );
+
+	sheetShader.Set( "Opacity", std::clamp( params.opacity, 0.0f, 1.0f ) );
+	sheetShader.Set( "Passthrough", clipTexture != 0 ? std::clamp( params.passthrough, 0.0f, 1.0f ) : 0.0f );
+
+	// Resolume reads an FFGL SOURCE's output as straight alpha and an EFFECT's
+	// as premultiplied (measured in Arena 7.29 on downpour: a source writing
+	// alpha 0.5 premultiplied came out at a quarter). The sheet is worked out
+	// premultiplied in both builds, so the source -- the build with no clip --
+	// divides it out as its very last step. See the shader.
+	sheetShader.Set( "StraightAlpha", clipTexture == 0 ? 1.0f : 0.0f );
+
+	//---------------------------------------------------------------
+	// The gear overlay.
+	//
+	// Everything it needs is derived from the SAME Geometry and the SAME
+	// theta the ink pass just drew with, rather than recomputed from the
+	// parameters. A second copy of the gear maths is a second thing to
+	// keep in step, and the symptom -- an overlay a fraction of a turn
+	// away from the line it is supposed to be making -- is very hard to
+	// see and impossible to unsee.
+	//---------------------------------------------------------------
+	sheetShader.Set( "GearLevel", std::clamp( params.gearLevel, 0.0f, 1.0f ) );
+	sheetShader.Set( "GearColour", params.gearColour[ 0 ], params.gearColour[ 1 ], params.gearColour[ 2 ] );
+	sheetShader.Set( "Scale", std::max( params.scale, 1.0e-4f ) );
+	sheetShader.Set( "Centre", params.centre[ 0 ], params.centre[ 1 ] );
+	sheetShader.Set( "RingRadius", 1.0f );
+	sheetShader.Set( "WheelRadius", static_cast< float >( geometry.wheelRadius ) );
+	sheetShader.Set( "RingTeeth", static_cast< float >( geometry.ringTeeth ) );
+	sheetShader.Set( "WheelTeeth", static_cast< float >( geometry.wheelTeeth ) );
+
+	const float wheelCx = static_cast< float >( geometry.orbit * std::cos( theta ) );
+	const float wheelCy = static_cast< float >( geometry.orbit * std::sin( theta ) );
+	sheetShader.Set( "WheelCentre", wheelCx, wheelCy );
+	sheetShader.Set( "WheelAngle", static_cast< float >( WheelAngle( geometry, theta, slipTeeth ) ) );
+
+	const PenPoint pen = PenAt( geometry, theta, slipTeeth );
+	sheetShader.Set( "PenPoint", static_cast< float >( pen.x ), static_cast< float >( pen.y ) );
+
+	quad.Draw();
+
+	// Every ffglex::Scoped* binding clears to 0 on the way out rather than
+	// restoring, so the units are unbound by hand and in a defined order; the
+	// caller's ScopedGLState then puts back whatever the host had bound there.
+	glActiveTexture( GL_TEXTURE2 );
+	glBindTexture( GL_TEXTURE_2D, 0 );
+	glActiveTexture( GL_TEXTURE1 );
+	glBindTexture( GL_TEXTURE_2D, 0 );
+	glActiveTexture( GL_TEXTURE0 );
+	glBindTexture( GL_TEXTURE_2D, 0 );
 }
 
 } // namespace cogwheel

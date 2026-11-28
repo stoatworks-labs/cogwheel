@@ -27,7 +27,9 @@ Built by default; copy `build/Cogwheel.ofx.bundle` to `/Library/OFX/Plugins`.
 Disable with `-DBUILD_OFX=OFF`.
 
 ## Verify
-- Everything: `tools/verify.sh` (fresh universal build + every check, ~22 s)
+- Everything: `tools/verify.sh` (fresh universal build + every check, 46 of them,
+  ~35 s; the Arena preset XML half is skipped without the stoatworks-backend checkout)
+- `cgtest --all` runs the harness's 19 checks in one process, with a summary
 - The gear arithmetic, and the pen coming home: `./build/cgtest --closure`
 - Total ink is independent of Detail: `./build/cgtest --detail`
 - The drawing is independent of frame rate: `./build/cgtest --rate`
@@ -43,12 +45,59 @@ Disable with `-DBUILD_OFX=OFF`.
 - A look survives Export XML, Load XML and the host: `./build/cgtest --config`
 - The same drawing at every raster: `./build/cgtest --scale`
 - A hostile machine leaves no NaN: `./build/cgtest --guard`
+- Straight alpha out of the source, premultiplied through the effect, Paper from
+  Clip only where the clip is: `./build/cgtest --alpha`
+- The host's GL state handed back as found, InitGL included: `./build/cgtest --glstate`
+- A constructor takes microseconds, the first in the process too: `./build/cgtest --construct`
+- Drawn as Resolume draws it: `--repeat N` on any render draws every frame N times
+  at the same SetTime. verify.sh renders seven cases (Classic Rosette, Slipping
+  Gear, Wet Trail, Show the Gears, Sync=1, Fade by Figure closing, the effect with
+  Paper from Clip) once and with `--repeat 3`, and requires the same bytes.
 - No dead controls: `python3 tools/sweep.py` (`--size WxH`, `--jobs N`)
 - Preset rows the right width and kind: `python3 tools/check_presets.py`
 - The demo's shaders are the plugin's: `python3 demo/tools/check_shaders.py`
 - The demo's port is the plugin's C++, to the bit: `bash demo/tools/crosscheck/crosscheck.sh`
 - The demo's frames against cgtest's (by hand; Chrome and a built cgtest):
   `node demo/tools/crosscheck/frames.mjs --cgtest build/cgtest --port 8712`
+- Resolume's preset menu is current: `python3 tools/arena_presets_table.py --check`,
+  then the kit's `build . --check` (verify.sh runs both)
+
+## Presets in Resolume's own menu
+From 0.6.4 both plugins write eleven presets on first load in Arena or Avenue,
+into `Documents/Resolume Arena/Presets/Sources/SW Cogwheel/` and
+`.../Video Effects/SW Cogwheel Ink/`: the eight rows of `source/Presets.h`, plus
+Spectrum Stack, Neon Petals and Gouache on Kraft from `presets/arena-extra.json`.
+- Change a row in `Presets.h` or an extra, then:
+  1. `python3 tools/arena_presets_table.py` regenerates `presets/arena.json` from
+     `source/Presets.h` plus `presets/arena-extra.json`.
+  2. `python3 ~/Projects/infrastructure/stoatworks-backend/resolume-presets/arena_presets.py build .`
+     writes `presets/arena/**.xml`, which CMake compiles in
+     (`arena_presets_embed(cogwheel_core … CW01)`: one ledger for both plugins).
+  3. Rebuild, install, restart Arena, then `arena_presets.py check .`: every
+     preset listed, and each applies exactly what arena.json asks for.
+  4. `tools/verify.sh` checks the two generated files are current.
+- ☠️ **A factory row sets ONLY the Preset control** (`leave` holds the 33 columns).
+  Writing the values as well failed in Arena 7.29: on a rendering layer Arena
+  pushes the controls first and Preset last, the first one that differed dropped
+  Cogwheel to Custom, and Arena never sent Preset (every row but the default came
+  back Custom, with the right picture). The extras set Preset to Custom and write
+  every control.
+- `keep`: Sync, Seed, Unless Faded, Clear Paper, Ink from Clip, Paper from Clip,
+  Centre X/Y, Gear Tint, Load XML, plus the source's Opacity, or Mix and Arena's
+  Opacity on Cogwheel Ink.
+- Arena keeps a control by NAME, and FFGL cuts a name at 16 characters: a rename
+  resets saved compositions and presets, and a long name is stored cut.
+- `source/ArenaPresets.{h,cpp}` and `cmake/ArenaPresets.cmake` are vendored from
+  the kit: fix the master and re-run `resolume-presets/sync.sh`, never the copy.
+  `installBundled` runs in the constructor (the SDK's prototype instance comes
+  before Arena lists presets), once per process, only in Arena/Avenue; it never
+  deletes, never overwrites a file it didn't write, and keeps its ledger in
+  Application Support / %APPDATA%. `STOATWORKS_ARENA_PRESETS=off` stops it.
+- The crosscheck builds without CMake, so it links
+  `demo/tools/crosscheck/arena_presets_stub.cpp` for `installBundled`.
+- In Arena 7.29 on macOS every one is listed and applies exactly what arena.json
+  asks for (`arena_presets.py check`), and the contact sheet looked right. On
+  Windows: WINDOWS_PENDING.
 
 ## Browser demo
 - `demo/` is the page at https://cogwheel-demo.stoatworks-labs.com (Cloudflare Worker
@@ -66,10 +115,44 @@ Disable with `-DBUILD_OFX=OFF`.
   (`libm_record.c`, DYLD_INSERT_LIBRARIES); four mutants must fail.
 - Sheet::Render's port (passes, blends, per-run draws, uniforms) is NOT in that check.
   `frames.mjs` compares whole frames with cgtest; rerun it after touching either.
+  Since 0.6.4's straight-alpha source, "Clear Paper, Cover" is 99.954% identical
+  with 4 pixels more than one level off (worst 16), all where alpha is tiny: the
+  old "every pixel within one level" no longer holds for that case.
+- The page's canvas is premultiplied, so `plugin.js` sets `StraightAlpha` only on
+  frames.mjs's offline target; the visible picture stays premultiplied. The repeat
+  guard is NOT ported (the page draws each instant once) and the comments say so.
 - `demo/vendor/` is the shared kit: never edit it. Re-vendor from the backend's
   `origin/main` (`git show origin/main:resolume-demo/kit/<f>`), not from a shared checkout.
 
 ## Notes
+- ☠️ **Resolume draws each instant several times** (preview, output,
+  thumbnails) with the same SetTime, and Clock's 1/240 s floor turned each extra
+  call into more line: drawn three times a frame the machine ran ~1.5× Speed, a
+  Sync figure finished before its bar line, Fade cleared early. A call whose host
+  time moved less than `kRepeatSeconds` (0.5 ms) is a repeat, at most
+  `kMaxRepeats` (8) in a row; a repeat calls `Sheet::Present` (pass 3 only) and
+  advances nothing: not the crank, the clock, or `drawnHostTime`. Past 8 the clock
+  is stopped and the call counts, so a paused drawing still creeps. A resize is
+  never a repeat. Controls are still read fresh on a repeat.
+- ☠️ **A SOURCE's output is read as STRAIGHT alpha, an EFFECT's as
+  premultiplied** (Arena 7.29). The sheet is worked out premultiplied in both
+  builds and the source divides it out last (`StraightAlpha`, set when there is
+  no clip). Written premultiplied, Clear Paper's soft edges and Opacity < 1 were
+  darkened twice. On the effect, Paper from Clip takes the clip's alpha as the
+  paper's: an opaque sheet of a keyed clip was black where clear, white printed
+  as a negative, with dark halos. `--alpha` is the test.
+- ☠️ **Hand the host's GL state back exactly.** `SavedGLState` covers the clear
+  colour, active unit, textures on units 0-2, program, VAO, array buffer and both
+  framebuffers as well as viewport and blend; `Sheet::InitGL` is wrapped too. The
+  SDK's Scoped* helpers unbind to 0 rather than restore. `--glstate` checks it
+  against a host state that is not all zeros.
+- ☠️ **No shell and no file work in a constructor.** Arena 7.29 builds an
+  instance while another thread deinitialises the plugin, and a slow constructor
+  is overtaken (Spasis crashed that way). `diag::init()` only sets a flag; the
+  folder (made with mkdir(2)), the file name and "plugin loaded build=" wait for
+  the first real line. `--construct` limits the first constructor in a fresh
+  process. The one exception is `installBundled`, which must be in the
+  constructor and costs one small ledger read once it is up to date.
 - **The figure is what the gears do; nothing evaluates a curve.** Two integers
   in, a geometry out. If you are tempted to draw a spirograph, the machine is
   wrong somewhere.
@@ -103,8 +186,9 @@ Disable with `-DBUILD_OFX=OFF`.
   handed `CrankParams::closeWithinSeconds` -- the Fade time, or zero -- and a
   figure that has been on the paper longer than it when it comes home is the
   same non-event. `machine/` never learns what a fade is. `--unlessfaded`.
-- **Presets are an OVERRIDE, not a write** — Resolume does not consume value
-  events. `seedHostValues()` must run before `applyPreset` can.
+- **Presets are an OVERRIDE, not a write** — Resolume does not reliably consume
+  value events (Arena 7.29 does, but only on a layer that is rendering).
+  `seedHostValues()` must run before `applyPreset` can.
 - **The OFX build replays from frame zero**, because paper does not forget.
   Linear renders are cheap; backward scrubs are not.
 - **CI runs the invariants CONCURRENTLY**, as background jobs, not through
@@ -155,6 +239,18 @@ Disable with `-DBUILD_OFX=OFF`.
   the machine changes the page too. The OpenFX build is not on it. (The line that
   stood here said "no browser demo", and before that "no release"; both were true
   when written and read as true long after.)
+- **v0.6.4 on Windows: WINDOWS_PENDING.** On macOS it has been loaded in Arena
+  7.29 and its presets checked there (`arena_presets.py check`); the repeat,
+  alpha and GL-state fixes are proved in cgtest, not by measuring Arena.
+- **Two constructor-adjacent paths are unmeasured or unfixed.** `Config.cpp`
+  still makes Export XML's folder with `system( "mkdir -p" )` (on the button,
+  not in a constructor). Every constructor calls `config::PickerStart()` for
+  Load XML's default, which on Windows asks `SHGetKnownFolderPath`;
+  `--construct` runs on a Mac and has never timed that.
+- **The OpenFX CPU mirror did not get 0.6.4's alpha changes.** Its Paper from
+  Clip still takes the clip as an opaque sheet (`sheet[ c ] = clip[ c ]`, alpha
+  1). StraightAlpha is a shader uniform for Resolume's source and has no OFX
+  counterpart; the CPU renderer's output is as before.
 - **The classic set's tooth counts in `machine/Wheels.cpp` are unverified.**
   They are what the published part lists give and have not been checked against
   a set in hand; `Ring` and `Wheel` are free integers precisely so that nothing
@@ -165,6 +261,9 @@ Disable with `-DBUILD_OFX=OFF`.
 `source/Diag.{h,cpp}` — log file only, no crash handler (this runs inside
 Resolume), no bundle command. It covers the failures that all look identical
 from outside ("it does nothing"): a shader that will not compile, a sheet that
-would not allocate, and a preset dropping back to Custom.
+would not allocate, and a preset dropping back to Custom. `init()` only turns
+logging on; the folder, the file and the build line come with the first line
+written (see Notes). The Arena preset installer logs one line through
+`diag::info` when it does anything.
 
     ~/Library/Logs/cogwheel/cogwheel.YYYY-MM-DD.log

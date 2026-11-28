@@ -44,6 +44,7 @@ clang++ -std=c++17 -O2 -ffp-contract=off -w \
 	-DGL_SILENCE_DEPRECATION -DCOGWHEEL_VERSION="\"$version\"" \
 	-Isource -Iexternal/ffgl/source/lib \
 	"$HERE/printer.cpp" \
+	"$HERE/arena_presets_stub.cpp" \
 	source/Cogwheel.cpp source/Config.cpp source/Controls.cpp source/Diag.cpp \
 	source/machine/Clock.cpp source/machine/Crank.cpp source/machine/Gears.cpp \
 	source/machine/Pens.cpp source/machine/Wheels.cpp \

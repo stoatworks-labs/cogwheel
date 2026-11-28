@@ -423,6 +423,7 @@ uniform float HasClip;       //1 on the effect build, where ClipTexture is foota
 
 uniform float Opacity;
 uniform float Passthrough;   //1 when the plugin should get out of the way
+uniform float StraightAlpha; //1 on the source build, whose output the host reads as straight alpha
 
 // The gears, drawn as an overlay rather than as geometry.
 uniform float GearLevel;
@@ -514,10 +515,17 @@ void main()
 	//stops all of the green and blue and none of the red, and its line is as
 	//present as its green and blue say it is.
 	//
-	//Premultiplied throughout, which is what the host composites and what the
-	//Opacity multiply at the end already assumed.
+	//Premultiplied throughout, which is what the effect build hands back; the
+	//source build divides the alpha out at the very end. See Out, below.
 	float coverage = 1.0 - min( transmit.r, min( transmit.g, transmit.b ) );
-	float alpha    = 1.0;
+
+	//The sheet is opaque -- unless it IS the clip, which an effect is handed
+	//premultiplied. Then `sheet` is already the clip's colour times its alpha,
+	//and the paper is only as present as the clip is: where the footage is
+	//see-through there is no paper to draw on. Taking the clip's colour as an
+	//opaque sheet instead turned a clear surround opaque black, a soft edge
+	//into a dark halo, and -- printed as a negative -- clear pixels white.
+	float alpha    = mix( 1.0, clipAlpha, PaperFromClip );
 	if( ClearPaper > 0.5 )
 	{
 		alpha = coverage;
@@ -596,7 +604,18 @@ void main()
 	vec3 outColour = mix( drawn, clip, Passthrough );
 	float outAlpha = mix( alpha, clipAlpha, Passthrough );
 
-	fragColor = vec4( outColour, outAlpha ) * Opacity;
+	vec4 result = vec4( outColour, outAlpha ) * Opacity;
+
+	//Everything above is premultiplied, which is what an EFFECT hands back.
+	//A SOURCE's output is read as straight alpha (Resolume Arena 7.29), so
+	//the source build divides the alpha out last: written premultiplied, a
+	//half-transparent pixel came out at a quarter and every soft edge of a
+	//line on Clear Paper, or Opacity below 1, was darkened twice. An opaque
+	//pixel is left exactly as it was.
+	if( StraightAlpha > 0.5 && result.a < 1.0 )
+		result.rgb = result.a > 0.0 ? clamp( result.rgb / result.a, 0.0, 1.0 ) : vec3( 0.0 );
+
+	fragColor = result;
 }
 )";
 

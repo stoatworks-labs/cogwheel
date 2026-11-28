@@ -156,8 +156,9 @@ public:
 		/// not a bug, it is Beer's law, and it is what #15 ran into trying to
 		/// key the paper out to composite the drawing over other layers. This
 		/// is the honest way to do that. The output is the drawing's
-		/// TRANSMISSION carried as premultiplied colour, with alpha equal to
-		/// how much light the ink stops: over white it is exactly the drawing
+		/// TRANSMISSION carried as premultiplied colour (divided out to the
+		/// straight alpha a host reads from the source build), with alpha equal
+		/// to how much light the ink stops: over white it is exactly the drawing
 		/// on white paper, over black the line shows in its own colour, and a
 		/// black pen composites as an exact multiply whatever is behind it.
 		/// The paper colour, its grain and Paper from Clip do not apply --
@@ -210,6 +211,19 @@ public:
 	             GLuint hostFBO, const GLint viewport[ 4 ],
 	             GLuint clipTexture, float maxU, float maxV );
 
+	/// Show the sheet as it stands, and touch nothing on it: no fade, no ink,
+	/// no fold-in, no clear. For a host that draws the same instant more than
+	/// once -- Resolume draws preview, output and thumbnails -- where every
+	/// call after the first must be a redraw of the last result rather than
+	/// another frame of the drawing. See `CogwheelPlugin::ProcessOpenGL`.
+	///
+	/// Refuses (returns false) when there is no sheet at this size yet, which
+	/// the caller avoids by only asking after a Render at the same viewport.
+	bool Present( const Geometry& geometry, double theta, double slipTeeth,
+	              const RenderParams& params,
+	              GLuint hostFBO, const GLint viewport[ 4 ],
+	              GLuint clipTexture, float maxU, float maxV );
+
 	/// Whether the second buffer is currently allocated -- which is also
 	/// whether the drawing is currently split in two. For the harness and the
 	/// diagnostics log.
@@ -229,6 +243,13 @@ private:
 	/// drawing made with a transparent pen -- coverage zero throughout --
 	/// both are the plain sum of two absorptions, which is what this was.
 	void Compose( PaperBuffer& from, PaperBuffer& into, bool over );
+
+	/// Pass 3: the sheet, into the host's framebuffer. Shared by Render and
+	/// Present, so a redraw is the same pixels as the frame it repeats.
+	void composite( const Geometry& geometry, double theta, double slipTeeth,
+	                const RenderParams& params,
+	                GLuint hostFBO, const GLint viewport[ 4 ],
+	                GLuint clipTexture, float maxU, float maxV );
 
 	ffglex::FFGLShader inkShader;
 	ffglex::FFGLShader fadeShader;

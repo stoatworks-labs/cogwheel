@@ -1,0 +1,844 @@
+{
+  "SW Cogwheel": {
+    "uid": "CW01",
+    "kind": "source",
+    "harvested_from": "Arena 7.29.0",
+    "params": [
+      {
+        "name": "Ring Teeth",
+        "type": "range",
+        "min": 12.0,
+        "max": 360.0,
+        "default": 96.0
+      },
+      {
+        "name": "Wheel Teeth",
+        "type": "range",
+        "min": 3.0,
+        "max": 240.0,
+        "default": 52.0
+      },
+      {
+        "name": "Mesh",
+        "type": "choice",
+        "options": [
+          "Inside the Ring",
+          "Outside the Ring"
+        ],
+        "default": "Inside the Ring",
+        "values": [
+          0.0,
+          1.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Pen Hole",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.7699999809265137
+      },
+      {
+        "name": "Snap to Set",
+        "type": "bool",
+        "default": true
+      },
+      {
+        "name": "Snap to Holes",
+        "type": "bool",
+        "default": true
+      },
+      {
+        "name": "Sync",
+        "type": "choice",
+        "options": [
+          "Free",
+          "1 Bar",
+          "2 Bars",
+          "4 Bars",
+          "8 Bars"
+        ],
+        "default": "Free",
+        "values": [
+          0.0,
+          1.0,
+          2.0,
+          3.0,
+          4.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Speed",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.7369999885559082
+      },
+      {
+        "name": "Detail",
+        "type": "choice",
+        "options": [
+          "Draft",
+          "Normal",
+          "Fine"
+        ],
+        "default": "Normal",
+        "values": [
+          0.0,
+          1.0,
+          2.0
+        ],
+        "default_value": 1.0
+      },
+      {
+        "name": "Seed",
+        "type": "range",
+        "min": 1.0,
+        "max": 9999.0,
+        "default": 1.0
+      },
+      {
+        "name": "Creep",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.05999999865889549
+      },
+      {
+        "name": "Skip Chance",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.0
+      },
+      {
+        "name": "Skip Size",
+        "type": "range",
+        "min": 1.0,
+        "max": 12.0,
+        "default": 1.0
+      },
+      {
+        "name": "Layers",
+        "type": "range",
+        "min": 1.0,
+        "max": 16.0,
+        "default": 4.0
+      },
+      {
+        "name": "On Closing",
+        "type": "choice",
+        "options": [
+          "Next Hole",
+          "Next Wheel",
+          "Wheel and Hole",
+          "Same Figure",
+          "Keep Going"
+        ],
+        "default": "Next Hole",
+        "values": [
+          0.0,
+          1.0,
+          2.0,
+          3.0,
+          4.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Unless Faded",
+        "type": "bool",
+        "default": false
+      },
+      {
+        "name": "Wipe Sheet",
+        "type": "bool",
+        "default": true
+      },
+      {
+        "name": "Pens",
+        "type": "choice",
+        "options": [
+          "Ink Colour",
+          "Four Pens",
+          "Six Pens",
+          "Spectrum",
+          "Graphite"
+        ],
+        "default": "Four Pens",
+        "values": [
+          0.0,
+          1.0,
+          2.0,
+          3.0,
+          4.0
+        ],
+        "default_value": 1.0
+      },
+      {
+        "name": "Ink Red",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.7200000286102295
+      },
+      {
+        "name": "Ink Green",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.10000000149011612
+      },
+      {
+        "name": "Ink Blue",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.11999999731779099
+      },
+      {
+        "name": "Pen Type",
+        "type": "choice",
+        "options": [
+          "Ballpoint",
+          "Fibre Tip"
+        ],
+        "default": "Ballpoint",
+        "values": [
+          0.0,
+          1.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Blend",
+        "type": "choice",
+        "options": [
+          "Multiply",
+          "Cover",
+          "Lift"
+        ],
+        "default": "Multiply",
+        "values": [
+          0.0,
+          1.0,
+          2.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Flow",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.625
+      },
+      {
+        "name": "Nib",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.39800000190734863
+      },
+      {
+        "name": "Pressure",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.10000000149011612
+      },
+      {
+        "name": "Ink from Clip",
+        "type": "bool",
+        "default": false
+      },
+      {
+        "name": "Paper Red",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.9399999976158142
+      },
+      {
+        "name": "Paper Green",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.9200000166893005
+      },
+      {
+        "name": "Paper Blue",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.8600000143051147
+      },
+      {
+        "name": "Paper from Clip",
+        "type": "bool",
+        "default": false
+      },
+      {
+        "name": "Clear Paper",
+        "type": "bool",
+        "default": false
+      },
+      {
+        "name": "Grain",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.15000000596046448
+      },
+      {
+        "name": "Tooth",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.22200000286102295
+      },
+      {
+        "name": "Fade",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.0
+      },
+      {
+        "name": "Fade by Figure",
+        "type": "bool",
+        "default": false
+      },
+      {
+        "name": "Print",
+        "type": "choice",
+        "options": [
+          "Positive",
+          "Negative"
+        ],
+        "default": "Positive",
+        "values": [
+          0.0,
+          1.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Size",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.6100000143051147
+      },
+      {
+        "name": "Centre X",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Centre Y",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Show Gears",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.0
+      },
+      {
+        "name": "Gear Tint Red",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.36000001430511475
+      },
+      {
+        "name": "Gear Tint Green",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.4000000059604645
+      },
+      {
+        "name": "Gear Tint Blue",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.46000000834465027
+      },
+      {
+        "name": "Opacity",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 1.0
+      },
+      {
+        "name": "Preset",
+        "type": "choice",
+        "options": [
+          "Custom",
+          "Classic Rosette",
+          "Three Lobes",
+          "Dense Web",
+          "Flower",
+          "Slipping Gear",
+          "Wet Trail",
+          "Chalkboard",
+          "Show the Gears"
+        ],
+        "default": "Classic Rosette",
+        "values": [
+          0.0,
+          1.0,
+          2.0,
+          3.0,
+          4.0,
+          5.0,
+          6.0,
+          7.0,
+          8.0
+        ],
+        "default_value": 1.0
+      },
+      {
+        "name": "Load XML",
+        "type": "unsupported",
+        "valuetype": "ParamFile"
+      }
+    ]
+  },
+  "SW Cogwheel Ink": {
+    "uid": "CW02",
+    "kind": "effect",
+    "harvested_from": "Arena 7.29.0",
+    "params": [
+      {
+        "name": "Opacity",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 1.0,
+        "drywet": true
+      },
+      {
+        "name": "Ring Teeth",
+        "type": "range",
+        "min": 12.0,
+        "max": 360.0,
+        "default": 96.0
+      },
+      {
+        "name": "Wheel Teeth",
+        "type": "range",
+        "min": 3.0,
+        "max": 240.0,
+        "default": 52.0
+      },
+      {
+        "name": "Mesh",
+        "type": "choice",
+        "options": [
+          "Inside the Ring",
+          "Outside the Ring"
+        ],
+        "default": "Inside the Ring",
+        "values": [
+          0.0,
+          1.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Pen Hole",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.7699999809265137
+      },
+      {
+        "name": "Snap to Set",
+        "type": "bool",
+        "default": true
+      },
+      {
+        "name": "Snap to Holes",
+        "type": "bool",
+        "default": true
+      },
+      {
+        "name": "Sync",
+        "type": "choice",
+        "options": [
+          "Free",
+          "1 Bar",
+          "2 Bars",
+          "4 Bars",
+          "8 Bars"
+        ],
+        "default": "Free",
+        "values": [
+          0.0,
+          1.0,
+          2.0,
+          3.0,
+          4.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Speed",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.7369999885559082
+      },
+      {
+        "name": "Detail",
+        "type": "choice",
+        "options": [
+          "Draft",
+          "Normal",
+          "Fine"
+        ],
+        "default": "Normal",
+        "values": [
+          0.0,
+          1.0,
+          2.0
+        ],
+        "default_value": 1.0
+      },
+      {
+        "name": "Seed",
+        "type": "range",
+        "min": 1.0,
+        "max": 9999.0,
+        "default": 1.0
+      },
+      {
+        "name": "Creep",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.05999999865889549
+      },
+      {
+        "name": "Skip Chance",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.0
+      },
+      {
+        "name": "Skip Size",
+        "type": "range",
+        "min": 1.0,
+        "max": 12.0,
+        "default": 1.0
+      },
+      {
+        "name": "Layers",
+        "type": "range",
+        "min": 1.0,
+        "max": 16.0,
+        "default": 4.0
+      },
+      {
+        "name": "On Closing",
+        "type": "choice",
+        "options": [
+          "Next Hole",
+          "Next Wheel",
+          "Wheel and Hole",
+          "Same Figure",
+          "Keep Going"
+        ],
+        "default": "Next Hole",
+        "values": [
+          0.0,
+          1.0,
+          2.0,
+          3.0,
+          4.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Unless Faded",
+        "type": "bool",
+        "default": false
+      },
+      {
+        "name": "Wipe Sheet",
+        "type": "bool",
+        "default": true
+      },
+      {
+        "name": "Pens",
+        "type": "choice",
+        "options": [
+          "Ink Colour",
+          "Four Pens",
+          "Six Pens",
+          "Spectrum",
+          "Graphite"
+        ],
+        "default": "Four Pens",
+        "values": [
+          0.0,
+          1.0,
+          2.0,
+          3.0,
+          4.0
+        ],
+        "default_value": 1.0
+      },
+      {
+        "name": "Ink Red",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.7200000286102295
+      },
+      {
+        "name": "Ink Green",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.10000000149011612
+      },
+      {
+        "name": "Ink Blue",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.11999999731779099
+      },
+      {
+        "name": "Pen Type",
+        "type": "choice",
+        "options": [
+          "Ballpoint",
+          "Fibre Tip"
+        ],
+        "default": "Ballpoint",
+        "values": [
+          0.0,
+          1.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Blend",
+        "type": "choice",
+        "options": [
+          "Multiply",
+          "Cover",
+          "Lift"
+        ],
+        "default": "Multiply",
+        "values": [
+          0.0,
+          1.0,
+          2.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Flow",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.625
+      },
+      {
+        "name": "Nib",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.39800000190734863
+      },
+      {
+        "name": "Pressure",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.10000000149011612
+      },
+      {
+        "name": "Ink from Clip",
+        "type": "bool",
+        "default": false
+      },
+      {
+        "name": "Paper Red",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.9399999976158142
+      },
+      {
+        "name": "Paper Green",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.9200000166893005
+      },
+      {
+        "name": "Paper Blue",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.8600000143051147
+      },
+      {
+        "name": "Paper from Clip",
+        "type": "bool",
+        "default": false
+      },
+      {
+        "name": "Clear Paper",
+        "type": "bool",
+        "default": false
+      },
+      {
+        "name": "Grain",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.15000000596046448
+      },
+      {
+        "name": "Tooth",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.22200000286102295
+      },
+      {
+        "name": "Fade",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.0
+      },
+      {
+        "name": "Fade by Figure",
+        "type": "bool",
+        "default": false
+      },
+      {
+        "name": "Print",
+        "type": "choice",
+        "options": [
+          "Positive",
+          "Negative"
+        ],
+        "default": "Positive",
+        "values": [
+          0.0,
+          1.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Size",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.6100000143051147
+      },
+      {
+        "name": "Centre X",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Centre Y",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Show Gears",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.0
+      },
+      {
+        "name": "Gear Tint Red",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.36000001430511475
+      },
+      {
+        "name": "Gear Tint Green",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.4000000059604645
+      },
+      {
+        "name": "Gear Tint Blue",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.46000000834465027
+      },
+      {
+        "name": "Mix",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 1.0
+      },
+      {
+        "name": "Preset",
+        "type": "choice",
+        "options": [
+          "Custom",
+          "Classic Rosette",
+          "Three Lobes",
+          "Dense Web",
+          "Flower",
+          "Slipping Gear",
+          "Wet Trail",
+          "Chalkboard",
+          "Show the Gears"
+        ],
+        "default": "Classic Rosette",
+        "values": [
+          0.0,
+          1.0,
+          2.0,
+          3.0,
+          4.0,
+          5.0,
+          6.0,
+          7.0,
+          8.0
+        ],
+        "default_value": 1.0
+      },
+      {
+        "name": "Load XML",
+        "type": "unsupported",
+        "valuetype": "ParamFile"
+      }
+    ]
+  }
+}

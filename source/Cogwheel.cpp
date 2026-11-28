@@ -1,5 +1,7 @@
 #include "Cogwheel.h"
 
+#include "ArenaPresets.h"
+
 #include "Config.h"
 #include "Diag.h"
 #include "Presets.h"
@@ -32,6 +34,14 @@ static_assert( sizeof( kPresetParamIDs ) / sizeof( kPresetParamIDs[ 0 ] ) == pre
 static_assert( PT_COUNT - PT_ABOUT_TEXT == stoatworks::about::kParamCount,
                "the About run no longer matches StoatworksAbout.h -- "
                "add or remove a PT_ABOUT_BUTTON_n to match" );
+
+/// A draw whose host time moved by less than this is the host drawing the
+/// same instant again, not a new frame. The fleet's figure, in seconds.
+constexpr double kRepeatSeconds = 0.0005;
+/// More repeats than this in a row is a stopped clock -- a paused clip --
+/// rather than a host drawing one instant several times, and that call is
+/// counted again so a paused drawing still creeps on as it always did.
+constexpr int kMaxRepeats = 8;
 } // namespace
 
 CogwheelPlugin::CogwheelPlugin( bool overInput ) :
@@ -91,6 +101,11 @@ CogwheelPlugin::CogwheelPlugin( bool overInput ) :
 	crank.Restart( 1u );
 
 	diag::init();
+
+	// Resolume's own preset menu, for the source and Cogwheel Ink alike: write
+	// the bundled presets into its preset folder before Arena reads it. Once
+	// per process; nothing outside Resolume.
+	stoatworks::arena_presets::installBundled( &diag::info );
 }
 
 //---------------------------------------------------------------------------
@@ -265,6 +280,9 @@ FFResult CogwheelPlugin::InitGL( const FFGLViewportStruct* )
 
 	glReady        = true;
 	clearRequested = true;
+	//A fresh sheet has nothing on it to show again.
+	drawnHostTime = -1.0;
+	repeatRun     = 0;
 	return FF_SUCCESS;
 }
 
@@ -313,6 +331,52 @@ FFResult CogwheelPlugin::ProcessOpenGL( ProcessOpenGLStruct* pGL )
 		maxU                             = coords.s;
 		maxV                             = coords.t;
 	}
+
+	//-----------------------------------------------------------------------
+	// The same instant, drawn again.
+	//
+	// Resolume draws each instant two or more times -- preview, output,
+	// thumbnails -- and hands every one of them the same SetTime. The crank,
+	// the ink and the fade are all per elapsed time, but the clock's floor
+	// turns a call that took no time into 1/240 s of drawing, so every extra
+	// draw was a quarter of a 60 fps frame of extra line: drawn three times a
+	// frame the machine ran half as fast again as Speed said, a Sync figure
+	// finished before its bar line, and the fade ran early. So a call whose
+	// host time has not moved shows the sheet as it stands and advances
+	// nothing -- not the crank, not the clock, not the time it is judged
+	// against. More than kMaxRepeats in a row is a stopped clock, and that
+	// call counts again. `cgtest --repeat N` draws every frame N times, and
+	// verify.sh holds the result to the single draw's, byte for byte.
+	//
+	// Only at the size the sheet was last drawn at: a different size is a
+	// resize, which Render has to see.
+	//-----------------------------------------------------------------------
+	const bool sameSheet = viewport[ 2 ] == sheet.SheetWidth() && viewport[ 3 ] == sheet.SheetHeight();
+	bool repeat          = false;
+	if( sameSheet && lastHostTime >= 0.0 && drawnHostTime >= 0.0 )
+	{
+		const double unit  = clock.UnitDecided() ? clock.ClockScale() : 1.0;
+		const double moved = ( lastHostTime - drawnHostTime ) * unit;
+		if( moved >= 0.0 && moved < kRepeatSeconds && ++repeatRun <= kMaxRepeats )
+			repeat = true;
+		else
+			repeatRun = 0;
+	}
+	else
+		repeatRun = 0;
+
+	if( repeat )
+	{
+		//The controls are read fresh, as on any frame: a paper colour changed
+		//between two draws of one instant shows on the second. Only what
+		//advances with time is held. A New Sheet pressed in between waits for
+		//the next real frame, at most kMaxRepeats calls away.
+		const Resolved shown = Resolve( params, static_cast< double >( bpm ), overInput );
+		const bool presented = sheet.Present( geometry, crank.Theta(), crank.SlipTeeth(), shown.render,
+		                                      pGL->HostFBO, viewport, clipTexture, maxU, maxV );
+		return presented ? FF_SUCCESS : FF_FAIL;
+	}
+	drawnHostTime = lastHostTime;
 
 	clock.Update( lastHostTime );
 

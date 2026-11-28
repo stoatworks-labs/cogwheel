@@ -25,7 +25,9 @@
 namespace cogwheel::diag
 {
 
-/// Open the log file and record the plugin build, once per process.
+/// Turn logging on. Touches no file: the folder is made, the file named and
+/// the plugin build recorded with the first line actually written, because a
+/// constructor calls this and a constructor must take microseconds.
 void init();
 
 void info( const std::string& message );

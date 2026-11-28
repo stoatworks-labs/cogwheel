@@ -279,7 +279,7 @@ head_ "The invariants"
 # closed figure stops drawing" from sentences in AGENTS.md into things a machine
 # checks.
 if [ -x build/cgtest ]; then
-    for test in closure detail rate beer liveness figurefade settle blend keepgoing unlessfaded presets defaults hosts config scale guard; do
+    for test in closure detail rate beer liveness figurefade settle blend keepgoing unlessfaded presets defaults hosts config scale guard alpha glstate construct; do
         log="/tmp/cogwheel-$test.log"
         if ./build/cgtest "--$test" >"$log" 2>&1; then
             ok "cgtest --$test"
@@ -310,6 +310,45 @@ else
     bad "verify.sh and ci.yml disagree about which checks to run"
     printf '   verify.sh: %s\n   ci.yml:    %s\n' "$here" "$there"
 fi
+
+# ---------------------------------------------------------------------------
+head_ "Drawn three times a frame, as Resolume draws"
+# ---------------------------------------------------------------------------
+# Resolume draws each instant two or more times -- preview, output, thumbnails
+# -- with SetTime repeating the same time, and anything stepped per CALL rather
+# than per elapsed time runs fast under it. Until 2026-11-28 a draw at an
+# unchanged time was another 1/240 s of drawing, so three draws a frame at
+# 60 fps cranked the machine half as fast again as Speed said, finished a Sync
+# figure before its bar line and ran the fade early. ProcessOpenGL now shows a
+# repeat without advancing anything; each case is rendered once a frame and
+# three times a frame (`cgtest --repeat 3`), and the two must be the same bytes.
+# One case per thing that moves with time: the crank, a skip, a fade, a Sync
+# rate, the figure fold-in, the overlay, and the effect.
+repeat_dir="$( mktemp -d )"
+repeat_case() {
+    local name="$1"
+    shift
+    rm -f "$repeat_dir/once.png" "$repeat_dir/thrice.png"
+    if ./build/cgtest --out "$repeat_dir/once.png" --size 320x180 --frames 300 "$@" >/dev/null 2>&1 \
+       && ./build/cgtest --out "$repeat_dir/thrice.png" --size 320x180 --frames 300 --repeat 3 "$@" >/dev/null 2>&1 \
+       && cmp -s "$repeat_dir/once.png" "$repeat_dir/thrice.png"; then
+        ok "once or three times a frame, the same bytes: $name"
+    else
+        bad "drawn three times a frame, $name is not the single draw's picture"
+    fi
+}
+if [ -x build/cgtest ]; then
+    repeat_case "Classic Rosette" --preset 1
+    repeat_case "Slipping Gear (skips, fade)" --preset 5
+    repeat_case "Wet Trail (fibre tip, fade)" --preset 6
+    repeat_case "Show the Gears (overlay)" --preset 8
+    repeat_case "Sync to one bar" --preset 1 --set "Sync=1"
+    repeat_case "Fade by Figure, figures closing" --preset 1 --set "Fade=0.6" --set "Fade by Figure=1" --set "Speed=1"
+    repeat_case "the effect, Paper from Clip" --effect --preset 2 --set "Paper from Clip=1"
+else
+    bad "cgtest was not built"
+fi
+rm -rf "$repeat_dir"
 
 # ---------------------------------------------------------------------------
 head_ "Controls"
@@ -374,6 +413,30 @@ if [ -f demo/tools/crosscheck/crosscheck.sh ]; then
     fi
 elif [ -d demo ]; then
     bad "demo/ exists but demo/tools/crosscheck/crosscheck.sh does not"
+fi
+
+# ---------------------------------------------------------------------------
+# Resolume's own preset menu.
+#
+# presets/arena.json is generated from source/Presets.h by
+# tools/arena_presets_table.py, and the XML CMake compiles in is built from
+# presets/arena.json by stoatworks-backend/resolume-presets. Both must be
+# current. The kit lives outside this repo, so a machine
+# without the backend checkout skips that half.
+# ---------------------------------------------------------------------------
+head_ "Arena presets: Resolume's own menu matches the Preset control"
+if python3 tools/arena_presets_table.py --check >/dev/null; then
+    ok "presets/arena.json agrees with source/Presets.h"
+else
+    bad "presets/arena.json is stale against source/Presets.h: run tools/arena_presets_table.py"
+fi
+KIT="${ARENA_PRESETS_KIT:-$HOME/Projects/infrastructure/stoatworks-backend/resolume-presets/arena_presets.py}"
+if [ ! -f "$KIT" ]; then
+    printf '  skip  presets/arena/**.xml against presets/arena.json -- no kit at %s\n' "$KIT"
+elif python3 "$KIT" build . --check >/dev/null 2>&1; then
+    ok "presets/arena/**.xml agrees with presets/arena.json"
+else
+    bad "presets/arena/**.xml is stale: run $KIT build ."
 fi
 
 # ---------------------------------------------------------------------------
