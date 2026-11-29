@@ -39,16 +39,16 @@ The [project page](https://stoatworks-labs.com/software/cogwheel/) has the downl
 
 ## Download
 
-**[v0.6.3](https://github.com/stoatworks-labs/cogwheel/releases/tag/v0.6.3)** — prebuilt for macOS, Windows and Linux. Pick your platform:
+**[v0.6.4](https://github.com/stoatworks-labs/cogwheel/releases/tag/v0.6.4)** — prebuilt for macOS, Windows and Linux. Pick your platform:
 
 <details>
 <summary><b>macOS</b> — Universal (Apple Silicon + Intel)</summary>
 
 | Build | Download | Size |
 | --- | --- | --- |
-| Universal (Apple Silicon + Intel) · .dmg disk image | [`cogwheel-0.6.3-macos-universal.dmg`](https://github.com/stoatworks-labs/cogwheel/releases/download/v0.6.3/cogwheel-0.6.3-macos-universal.dmg) | 524 KB |
-| Universal (Apple Silicon + Intel) · .zip archive | [`cogwheel-macos-universal.zip`](https://github.com/stoatworks-labs/cogwheel/releases/latest/download/cogwheel-macos-universal.zip) | 463 KB |
-| Universal (Apple Silicon + Intel) · .zip archive (OpenFX — Resolve, Vegas, Nuke) | [`cogwheel-ofx-macos-universal.zip`](https://github.com/stoatworks-labs/cogwheel/releases/latest/download/cogwheel-ofx-macos-universal.zip) | 471 KB |
+| Universal (Apple Silicon + Intel) · .dmg disk image | [`cogwheel-0.6.4-macos-universal.dmg`](https://github.com/stoatworks-labs/cogwheel/releases/download/v0.6.4/cogwheel-0.6.4-macos-universal.dmg) | 619 KB |
+| Universal (Apple Silicon + Intel) · .zip archive | [`cogwheel-macos-universal.zip`](https://github.com/stoatworks-labs/cogwheel/releases/latest/download/cogwheel-macos-universal.zip) | 545 KB |
+| Universal (Apple Silicon + Intel) · .zip archive (OpenFX — Resolve, Vegas, Nuke) | [`cogwheel-ofx-macos-universal.zip`](https://github.com/stoatworks-labs/cogwheel/releases/latest/download/cogwheel-ofx-macos-universal.zip) | 506 KB |
 
 </details>
 
@@ -57,9 +57,9 @@ The [project page](https://stoatworks-labs.com/software/cogwheel/) has the downl
 
 | Build | Download | Size |
 | --- | --- | --- |
-| x64 · .exe installer | [`cogwheel-0.6.3-windows-x86_64-setup.exe`](https://github.com/stoatworks-labs/cogwheel/releases/download/v0.6.3/cogwheel-0.6.3-windows-x86_64-setup.exe) | 263 KB |
-| x64 · .zip archive | [`cogwheel-windows-x86_64.zip`](https://github.com/stoatworks-labs/cogwheel/releases/latest/download/cogwheel-windows-x86_64.zip) | 295 KB |
-| x64 · .zip archive (OpenFX — Resolve, Vegas, Nuke) | [`cogwheel-ofx-windows-x86_64.zip`](https://github.com/stoatworks-labs/cogwheel/releases/latest/download/cogwheel-ofx-windows-x86_64.zip) | 182 KB |
+| x64 · .exe installer | [`cogwheel-0.6.4-windows-x86_64-setup.exe`](https://github.com/stoatworks-labs/cogwheel/releases/download/v0.6.4/cogwheel-0.6.4-windows-x86_64-setup.exe) | 307 KB |
+| x64 · .zip archive | [`cogwheel-windows-x86_64.zip`](https://github.com/stoatworks-labs/cogwheel/releases/latest/download/cogwheel-windows-x86_64.zip) | 347 KB |
+| x64 · .zip archive (OpenFX — Resolve, Vegas, Nuke) | [`cogwheel-ofx-windows-x86_64.zip`](https://github.com/stoatworks-labs/cogwheel/releases/latest/download/cogwheel-ofx-windows-x86_64.zip) | 177 KB |
 
 </details>
 
@@ -68,7 +68,7 @@ The [project page](https://stoatworks-labs.com/software/cogwheel/) has the downl
 
 | Build | Download | Size |
 | --- | --- | --- |
-| x64 · .zip archive (OpenFX — Resolve, Vegas, Nuke) | [`cogwheel-ofx-linux-x86_64.zip`](https://github.com/stoatworks-labs/cogwheel/releases/latest/download/cogwheel-ofx-linux-x86_64.zip) | 1.2 MB |
+| x64 · .zip archive (OpenFX — Resolve, Vegas, Nuke) | [`cogwheel-ofx-linux-x86_64.zip`](https://github.com/stoatworks-labs/cogwheel/releases/latest/download/cogwheel-ofx-linux-x86_64.zip) | 1.3 MB |
 
 </details>
 
