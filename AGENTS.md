@@ -362,7 +362,7 @@ control and every saved composition and preset loses its value.
 
 Checked in Arena 7.29 on macOS through its REST API (`arena_presets.py check`):
 all eleven listed for each plugin, each applying exactly what `arena.json` asks
-for; the contact sheet looked right. On Windows: WINDOWS_PENDING.
+for; the contact sheet looked right. On Windows: in Resolume Arena 7.27.1 on software rendering, both plugins pass the fleet's Arena gate and all 22 presets are listed and recall exactly.
 
 ### The OpenFX build replays from the beginning, and cannot do otherwise
 

@@ -9,7 +9,7 @@
 > expose all of v0.1.0's 48 controls (v0.6.4 has 54) with nothing truncated, render, and hold a
 > factory preset through live rendering. v0.6.4 has been loaded in **Arena 7.29 on macOS**,
 > where every preset in Resolume's own menu is listed and applies exactly the values it should;
-> v0.6.4 on Windows: WINDOWS_PENDING. **DaVinci Resolve Studio 21.0.2.4** lists the OpenFX
+> v0.6.4 on Windows: in Resolume Arena 7.27.1 on software rendering, both plugins pass the fleet's Arena gate and all 22 presets are listed and recall exactly. **DaVinci Resolve Studio 21.0.2.4** lists the OpenFX
 > build, which renders correctly through an independent OFX host, and from v0.6.2 both plugins
 > render as tools on the Fusion page of **Resolve Studio 21.1**, where earlier builds failed
 > every frame. Nobody has compared that output with the GPU's yet, and nothing here has been
@@ -289,7 +289,7 @@ Resolume's own menu are listed for each and apply exactly the values
 `presets/arena.json` asks for (`arena_presets.py check`, from
 stoatworks-backend/resolume-presets). A contact sheet of every preset looked
 right. The repeat-draw, alpha and GL-state fixes are proved in `cgtest` (below),
-not by measuring Arena. v0.6.4 on Windows: WINDOWS_PENDING.
+not by measuring Arena. v0.6.4 on Windows: in Resolume Arena 7.27.1 on software rendering, both plugins pass the fleet's Arena gate and all 22 presets are listed and recall exactly.
 
 **OpenFX**, same day: `ofxprobe`, an independent OFX host, loads both plugins,
 reports 54 parameters (OpenFX counts the page and each group as one, and a

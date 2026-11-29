@@ -97,7 +97,7 @@ Spectrum Stack, Neon Petals and Gouache on Kraft from `presets/arena-extra.json`
   `demo/tools/crosscheck/arena_presets_stub.cpp` for `installBundled`.
 - In Arena 7.29 on macOS every one is listed and applies exactly what arena.json
   asks for (`arena_presets.py check`), and the contact sheet looked right. On
-  Windows: WINDOWS_PENDING.
+  Windows: in Resolume Arena 7.27.1 on software rendering, both plugins pass the fleet's Arena gate and all 22 presets are listed and recall exactly.
 
 ## Browser demo
 - `demo/` is the page at https://cogwheel-demo.stoatworks-labs.com (Cloudflare Worker
@@ -239,9 +239,11 @@ Spectrum Stack, Neon Petals and Gouache on Kraft from `presets/arena-extra.json`
   the machine changes the page too. The OpenFX build is not on it. (The line that
   stood here said "no browser demo", and before that "no release"; both were true
   when written and read as true long after.)
-- **v0.6.4 on Windows: WINDOWS_PENDING.** On macOS it has been loaded in Arena
-  7.29 and its presets checked there (`arena_presets.py check`); the repeat,
-  alpha and GL-state fixes are proved in cgtest, not by measuring Arena.
+- **v0.6.4's repeat, alpha and GL-state fixes are proved in cgtest, not by
+  measuring Arena.** It has been loaded in Arena 7.29 on macOS (presets checked
+  with `arena_presets.py check`) and in Arena 7.27.1 on Windows (both plugins
+  pass the fleet's gate; all 22 presets recall exactly), but nobody has watched
+  it in Arena's window.
 - **Two constructor-adjacent paths are unmeasured or unfixed.** `Config.cpp`
   still makes Export XML's folder with `system( "mkdir -p" )` (on the button,
   not in a constructor). Every constructor calls `config::PickerStart()` for
